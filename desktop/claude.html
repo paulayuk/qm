@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Claude on this computer</title>
+    <link rel="stylesheet" href="claude.css" />
+    <script src="claude.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1>Claude on this computer</h1>
+      <p>Send a message to the Claude Code installed here. It uses your own Claude plan.</p>
+      <form>
+        <label for="prompt">Message</label>
+        <textarea id="prompt" rows="3" required autofocus></textarea>
+        <button>Send</button>
+      </form>
+      <p id="status" role="status"></p>
+      <div id="answer" aria-label="Answer"></div>
+    </main>
+  </body>
+</html>

@@ -56,6 +56,8 @@
         "pill.js",
         "pill-preload.cjs",
         "permissions-preload.cjs",
+        "claude.js",
+        "claude-preload.cjs",
         "test/**/*.electron.mjs"
       ]
     },

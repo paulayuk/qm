@@ -38,10 +38,10 @@ function capture(stream) {
   };
 }
 
-export function runShell(command, cwd, deadline, unsandboxed = false) {
+export function loginEnv(searchPath) {
   const { shell, homedir, username } = os.userInfo();
   const tmp = realpathSync(os.tmpdir());
-  const env = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries({
       HOME: homedir,
       USER: username,
@@ -50,14 +50,19 @@ export function runShell(command, cwd, deadline, unsandboxed = false) {
       TMPDIR: tmp,
       TMPPREFIX: path.join(tmp, "zsh"),
       LANG: process.env.LANG ?? "en_US.UTF-8",
-      PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+      PATH: searchPath,
     }).filter(([, value]) => value),
   );
+}
+
+export function runShell(command, cwd, deadline, unsandboxed = false) {
+  const { shell, homedir } = os.userInfo();
+  const env = loginEnv("/usr/bin:/bin:/usr/sbin:/sbin");
   if (cwd !== undefined && !statSync(cwd, { throwIfNoEntry: false })?.isDirectory())
     return Promise.reject(new Error(`No such directory: ${cwd}`));
   return new Promise((resolve, reject) => {
     const login = [shell, "-lc", command];
-    const [file, ...args] = unsandboxed ? login : ["sandbox-exec", "-D", `TMP=${tmp}`, "-p", PROFILE, ...login];
+    const [file, ...args] = unsandboxed ? login : ["sandbox-exec", "-D", `TMP=${env.TMPDIR}`, "-p", PROFILE, ...login];
     const child = spawn(file, args, {
       cwd: cwd ?? homedir,
       env,
