@@ -4,6 +4,7 @@ import { loginEnv, runShell } from "./shell.mjs";
 const PATH_MARK = "qm-path:";
 
 async function terminalPath(signal) {
+  signal.throwIfAborted();
   const { stdout, ...outcome } = await runShell(
     `"$SHELL" -ic 'printf "${PATH_MARK}%s\\n" "$PATH"'`,
     undefined,
@@ -49,7 +50,8 @@ export async function askClaude(prompt, cwd, abortController) {
     approved.resolve({ type: "user", message: { role: "user", content: prompt }, parent_tool_use_id: null });
     for await (const message of turn) {
       if (message.type !== "result") continue;
-      if (message.is_error) throw new Error(message.result ?? message.errors.join("\n"));
+      if (message.is_error)
+        throw new Error(message.result || message.errors?.join("\n") || message.subtype, { cause: message });
       return { text: message.result, plan: account.subscriptionType };
     }
     throw new Error("Claude Code stopped before it answered.");
