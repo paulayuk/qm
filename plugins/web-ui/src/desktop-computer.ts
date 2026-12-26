@@ -168,6 +168,7 @@ export function handleDesktopSignal(
 ): void {
   if (!ui.callId) return;
   const desk = ui.claude ? desktopClaude() : desktop();
+  if (!desk) return;
   if (ui.stop) return stopDesktopCall(ui.callId, desk);
   if (ui.list)
     return void reportDesktopMachine(ui.callId, post).catch((error: unknown) =>

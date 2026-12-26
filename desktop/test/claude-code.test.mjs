@@ -26,7 +26,9 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   process.env.ANTHROPIC_API_KEY = "billed-key";
   const streamed = [];
   const ask = () =>
-    askClaude({ prompt: "hello", system: "house rules" }, home, new AbortController(), (text) => streamed.push(text));
+    askClaude({ messages: ["hello"], system: "house rules" }, home, new AbortController(), (text) =>
+      streamed.push(text),
+    );
   const bin = path.join(home, "bin");
   await mkdir(bin);
   await writeFile(path.join(home, ".bashrc"), `echo welcome\nexport PATH="${bin}"\n`);

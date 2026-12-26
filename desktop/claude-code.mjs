@@ -27,7 +27,7 @@ function assertPlan({ subscriptionType, apiKeySource }) {
   );
 }
 
-export async function askClaude({ prompt, system }, cwd, abortController, onText) {
+export async function askClaude({ messages, system }, cwd, abortController, onText) {
   const approved = Promise.withResolvers();
   const turn = query({
     prompt: (async function* () {
@@ -49,7 +49,11 @@ export async function askClaude({ prompt, system }, cwd, abortController, onText
   try {
     const account = await turn.accountInfo();
     assertPlan(account);
-    approved.resolve({ type: "user", message: { role: "user", content: prompt }, parent_tool_use_id: null });
+    approved.resolve({
+      type: "user",
+      message: { role: "user", content: messages.map((text) => ({ type: "text", text })) },
+      parent_tool_use_id: null,
+    });
     for await (const message of turn) {
       if (message.type === "stream_event" && message.event.delta?.type === "text_delta")
         onText(message.event.delta.text);

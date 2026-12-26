@@ -1025,6 +1025,7 @@ export async function signalLiveRun(
     kind === "steer" && context.threadRef
       ? {
           threadRef: context.threadRef,
+          desktopClientId: desktopTurnId(),
           ...(context.scopeId ? { scopeId: context.scopeId } : {}),
           ...(context.channelName ? { channelName: context.channelName } : {}),
           ...(context.remark ? { remark: true } : {}),

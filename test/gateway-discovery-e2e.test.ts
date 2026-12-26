@@ -242,7 +242,7 @@ for (const protocol of ["openai", "anthropic", "unknown"] as const)
       },
       scopeId("org", "default-org"),
     );
-    assert.deepEqual(runtime.models, ["gateway/acme/future"]);
+    assert.deepEqual(runtime.models, ["claude-code", "gateway/acme/future"]);
     assert.equal(runtime.modelCatalog["gateway/acme/future"]?.api, expectedApi);
     assert.doesNotMatch(JSON.stringify(runtime), /company-key|127\.0\.0\.1/);
     const catalog = createGatewayCatalog(config, fetch, () => Date.now() + clockOffset);

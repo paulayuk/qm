@@ -122,15 +122,16 @@ interface RuntimeOptions {
 const FALLBACK: RuntimeOptions = { options: [], defaultValue: null };
 const derived = new WeakMap<RuntimeConfig, RuntimeOptions>();
 
+export const answersOnThisComputer = (option: ModelOption): boolean => String(option.model.provider) === "claude-code";
+export const offeredHere = (option: ModelOption): boolean => !answersOnThisComputer(option) || claudeOnThisComputer();
+
 function runtimeFor(scopeKey?: string | null): RuntimeOptions {
   const config = getRuntimeConfig(scopeKey);
   if (!config) return FALLBACK;
   let options = derived.get(config);
   if (!options) {
     options = {
-      options: runtimeModelOptions(config.models, config.modelCatalog).filter(
-        (option) => String(option.model.provider) !== "claude-code" || claudeOnThisComputer(),
-      ),
+      options: runtimeModelOptions(config.models, config.modelCatalog).filter(offeredHere),
       defaultValue: config.effective.modelId,
     };
     derived.set(config, options);

@@ -168,6 +168,23 @@ export async function webTurnBase(
   };
 }
 
+function desktopClientOf(body: Record<string, unknown>): string | undefined {
+  const id = body.desktopClientId;
+  return typeof id === "string" && id.length === 36 ? id : undefined;
+}
+
+async function typedOnOf(
+  ctx: ApiCtx,
+  user: string,
+  body: Record<string, unknown>,
+): Promise<NonNullable<TurnRequest["typedOn"]>> {
+  const window = desktopClientOf(body);
+  if (!window) return { desktopApp: false };
+  const name = cleanDisplayName(body.desktopName);
+  const installationId = await desktopInstallationOfTurn(ctx.deps, user, body.desktopInstallationProof, name);
+  return { desktopApp: true, window, ...(installationId ? { installationId } : {}) };
+}
+
 async function webTurnSaid(
   ctx: ApiCtx,
   user: string,
@@ -263,6 +280,9 @@ async function webTurn(ctx: ApiCtx): Promise<void> {
     ...(typeof p.fastMode === "boolean" ? { fastMode: p.fastMode } : {}),
     ...(timezone ? { timezone } : {}),
   };
+  const own = !proactiveOpener && !ctx.actor?.imp;
+  const desktopClientId = desktopClientOf(p);
+  const typedOn = own ? { typedOn: await typedOnOf(ctx, user, p) } : {};
   if (linkedRef) {
     if (!(await maySendToLinkedChat(ctx, user, threadRef)))
       return sendJson(ctx.res, 403, { error: "forbidden", message: "This linked conversation is read-only here." });
@@ -285,7 +305,7 @@ async function webTurn(ctx: ApiCtx): Promise<void> {
         ...modelOptions,
         ...(p.declinePendingApprovals === true ? { declinePendingApprovals: true } : {}),
       },
-      { linkedWebContinuation: true },
+      { linkedWebContinuation: true, ...typedOn },
     );
   }
   const scope = typeof p.scopeId === "string" && p.scopeId ? p.scopeId : undefined;
@@ -312,16 +332,6 @@ async function webTurn(ctx: ApiCtx): Promise<void> {
         .then((s) => s?.ephemeral || s?.sideChat || (s && isSharedChat(s)))))
   )
     return sendJson(ctx.res, 403, { error: "forbidden", message: "fire and forget is not available for this chat" });
-  const desktopClientId =
-    typeof p.desktopClientId === "string" && p.desktopClientId.length === 36 ? p.desktopClientId : undefined;
-  const own = !proactiveOpener && !ctx.actor?.imp;
-  const installationId =
-    desktopClientId && own
-      ? await desktopInstallationOfTurn(ctx.deps, user, p.desktopInstallationProof, cleanDisplayName(p.desktopName))
-      : undefined;
-  const typedOn = desktopClientId
-    ? { desktopApp: true as const, window: desktopClientId, ...(installationId ? { installationId } : {}) }
-    : { desktopApp: false as const };
   const surfaceBriefing = isObj(p.surfaceBriefing) && !Array.isArray(p.surfaceBriefing) ? p.surfaceBriefing : undefined;
   return submitTurn(
     ctx,
@@ -341,7 +351,7 @@ async function webTurn(ctx: ApiCtx): Promise<void> {
       ...(idempotencyKey ? { idempotencyKey } : {}),
       ...(p.midTurn ? { midTurn: p.midTurn } : {}),
     } as TurnRequest,
-    own ? { typedOn } : {},
+    typedOn,
   );
 }
 
@@ -415,18 +425,21 @@ async function webRunSignal(ctx: ApiCtx): Promise<void> {
     if ("error" in resolved) return sendJson(ctx.res, 403, resolved);
     request = await webTurnSaid(ctx, user, resolved.conversation, threadRef, text);
   }
-  return postRunSignal({
-    ...ctx,
-    body: {
-      kind,
-      ...(kind === "client_result" ? { callId: p.callId, result: p.result } : {}),
-      ...(text !== undefined ? { text: request?.text ?? text } : {}),
-      ...(request ? { request } : {}),
-      ...(typeof p.queuedRunId === "string" ? { queuedRunId: p.queuedRunId } : {}),
-      ...(kind === "abort" && p.tree === true ? { tree: true } : {}),
-      ...(kind === "steer" && p.remark === true ? { remark: true } : {}),
+  return postRunSignal(
+    {
+      ...ctx,
+      body: {
+        kind,
+        ...(kind === "client_result" ? { callId: p.callId, result: p.result } : {}),
+        ...(text !== undefined ? { text: request?.text ?? text } : {}),
+        ...(request ? { request } : {}),
+        ...(typeof p.queuedRunId === "string" ? { queuedRunId: p.queuedRunId } : {}),
+        ...(kind === "abort" && p.tree === true ? { tree: true } : {}),
+        ...(kind === "steer" && p.remark === true ? { remark: true } : {}),
+      },
     },
-  });
+    request ? { typedOn: await typedOnOf(ctx, user, p) } : {},
+  );
 }
 
 async function webDeleteEphemeral(ctx: ApiCtx): Promise<void> {

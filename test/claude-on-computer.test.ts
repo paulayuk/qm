@@ -53,7 +53,7 @@ test("a chat message is answered by the sender's own computer, streamed, saved, 
   const call = await next(() => announced.shift());
   assert.equal((await post(`desktop/calls/${call}/claim`, { desktopClientId }, "bob")).status, 404);
   const claim = await post(`desktop/calls/${call}/claim`, { desktopClientId });
-  assert.match(claim.body.args.prompt, /What is QM\?/);
+  assert.match(claim.body.args.messages.at(-1), /What is QM\?/);
   assert.equal((await post(`desktop/calls/${call}/partial`, { desktopClientId, text: "forged" }, "bob")).status, 404);
   await post(`desktop/calls/${call}/partial`, { desktopClientId, text: "A shared " });
   await next(() => built.turnStream!.snapshot(first.body.runId) === "A shared " || undefined);
@@ -63,7 +63,8 @@ test("a chat message is answered by the sender's own computer, streamed, saved, 
   const second = await send("Say more");
   const followUp = await next(() => announced.shift());
   const { args } = (await post(`desktop/calls/${followUp}/claim`, { desktopClientId })).body;
-  assert.match(args.prompt, /What is QM\?.*A shared workspace\..*Say more/s);
+  assert.deepEqual(args.messages.slice(0, 1), claim.body.args.messages);
+  assert.match(args.messages.join(), /A shared workspace\..*Say more/s);
   await post(`runs/${second.body.runId}/signal`, { kind: "abort" });
   assert.equal(await next(() => stops.shift()), followUp);
 });
@@ -82,4 +83,26 @@ test("a failure on the computer is shown once, and a browser is told to use the 
 
   const browser = await send("Hello", {});
   assert.match(JSON.stringify(await built.runs.waitFor(browser.body.runId, 10_000)), /QM desktop app/);
+});
+
+test("a colleague's message sent mid-answer never runs on the first person's Claude", async () => {
+  const mine = await send("Summarize the plan");
+  const call = await next(() => announced.shift());
+  await post(`desktop/calls/${call}/claim`, { desktopClientId });
+  await built.signals.send(mine.body.runId, {
+    kind: "steer",
+    text: "And mine",
+    ts: "1",
+    request: {
+      surface: "web",
+      actor: { externalId: "bob" },
+      conversation: { kind: "dm", threadRef },
+      text: "And mine",
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await post(`desktop/calls/${call}/result`, { desktopClientId, result: { content: "Done." } });
+  const { result } = await built.runs.waitFor(mine.body.runId, 10_000);
+  assert.equal(result!.reply, "Done.");
+  assert.equal(announced.length, 0);
 });

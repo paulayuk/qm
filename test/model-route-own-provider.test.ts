@@ -34,6 +34,11 @@ test("once a provider key is saved, company routes never bill the gateway and mo
       "org_key",
     ]);
     assert.deepEqual(summary(await routes(["openai"]).route("claude-code")), ["claude-code", "personal_account"]);
+    const onComputer = createModelRoutes({
+      defaultModelId: "claude-code",
+      resolveProviderKeys: async () => ({ openai: "company" }),
+    });
+    assert.deepEqual(summary((await onComputer.utility())!), [auxiliaryModelForProvider("openai"), "org_key"]);
     assert.equal(await routes(["openai"]).companyGateway(), undefined);
     assert.deepEqual(summary(await routes(["openai"]).route(claude, { anthropic: "mine" })), [
       claude,

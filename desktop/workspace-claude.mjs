@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const SEND_EVERY_MS = 500;
@@ -30,7 +30,9 @@ async function askPermission(sender, origin) {
     cancelId: 1,
   });
   if (response !== 0) return false;
-  await writeFile(allowedFile(), JSON.stringify([...(await allowedWorkspaces()), origin]), { mode: 0o600 });
+  const saving = `${allowedFile()}.tmp`;
+  await writeFile(saving, JSON.stringify([...(await allowedWorkspaces()), origin]), { mode: 0o600 });
+  await rename(saving, allowedFile());
   return true;
 }
 
@@ -58,7 +60,11 @@ async function answer({ sender, senderFrame }, request, clientId, turn) {
   sender.once("did-navigate", leave);
   try {
     if (!(await mayUseClaude(sender, senderFrame.origin)))
-      return { content: "You didn't allow this workspace to use Claude on this computer.", isError: true };
+      return {
+        content:
+          "You didn't allow this workspace to use Claude on this computer. Send the message again to be asked again.",
+        isError: true,
+      };
     turn.signal.throwIfAborted();
     const { askClaude } = await import("./claude-code.mjs");
     const { text } = await askClaude(request, app.getPath("userData"), turn, (delta) => {
@@ -79,7 +85,7 @@ export function registerWorkspaceClaude(assertWorkspace, ownerOf) {
   ipcMain.handle("qm:workspace-claude-ask", async (event, request, clientId) => {
     assertWorkspace(event);
     const owner = ownerOf(event, clientId);
-    if (typeof request?.prompt !== "string" || typeof request.system !== "string")
+    if (!request?.messages?.every?.((text) => typeof text === "string") || typeof request.system !== "string")
       throw new Error("Invalid Claude request");
     turns.get(owner)?.abort();
     const turn = new AbortController();

@@ -205,7 +205,7 @@ async function postRunDeliveryState(ctx: ApiCtx): Promise<void> {
   return sendJson(res, 200, { ok: true });
 }
 
-export async function postRunSignal(ctx: ApiCtx): Promise<void> {
+export async function postRunSignal(ctx: ApiCtx, trusted: Pick<TurnRequest, "typedOn"> = {}): Promise<void> {
   const { res, app, body, actor } = ctx;
   const id = ctx.params.id!;
   const kind = isObj(body) && typeof body.kind === "string" ? body.kind : "";
@@ -236,7 +236,7 @@ export async function postRunSignal(ctx: ApiCtx): Promise<void> {
     }
     const sanitized = sanitizedTurnRequest(body.request);
     if ("error" in sanitized) return sendJson(res, 400, { error: "bad_request", message: sanitized.error });
-    request = sanitized.request;
+    request = { ...sanitized.request, ...trusted };
   }
   const outcome = await app.signalRun(
     tenantOf(ctx),

@@ -2,6 +2,7 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import {
   isModelProvider,
   MODEL_PROVIDER_NAMES,
+  MODEL_PROVIDERS,
   modelGatewayRequest,
   type ModelGatewayTransportConfig,
 } from "./provider-endpoints.ts";
@@ -43,7 +44,7 @@ export function modelBilling(viaGateway: boolean, personal: boolean): ModelBilli
 }
 
 export function accountSource(owner: "Company" | "Personal", provider: string, subscription: boolean): string {
-  if (provider === CLAUDE_CODE_PROVIDER) return "Your own Claude plan";
+  if (provider === CLAUDE_CODE_PROVIDER) return "Personal Claude plan";
   if (provider === CODEX_SUBSCRIPTION_PROVIDER) return `${owner} ChatGPT subscription`;
   const custom = customProviderName(provider);
   if (custom) return custom;
@@ -147,7 +148,7 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
   ) => {
     const direct = (candidate: string | undefined | false): candidate is string =>
       !!candidate && !isGatewayModelId(candidate) && !!keys[String(resolveModel(companyServedId(candidate))?.provider)];
-    if (!own?.size || direct(id) || id === CLAUDE_CODE_MODEL_ID) return id;
+    if (!own?.size || direct(id) || (id === CLAUDE_CODE_MODEL_ID && !utilityCall)) return id;
     const providers = [...own].filter(isModelProvider);
     const candidates = utilityCall
       ? [auxiliaryModelFor(baseModelId()), ...providers.map(auxiliaryModelForProvider)]
@@ -194,10 +195,16 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
     }
     return undefined;
   };
+  const companyUtility = async (modelId?: string) => {
+    const wanted = utilityModelId(modelId);
+    for (const id of wanted === CLAUDE_CODE_MODEL_ID ? MODEL_PROVIDERS.map(auxiliaryModelForProvider) : [wanted]) {
+      const company = id && servable(await route(id, undefined, true));
+      if (company) return company;
+    }
+    return undefined;
+  };
   const utility = async (modelId?: string, personalKeys?: ProviderKeys) =>
-    personalKeys
-      ? personalUtility(modelId, personalKeys)
-      : servable(await route(utilityModelId(modelId), undefined, true));
+    personalKeys ? personalUtility(modelId, personalKeys) : companyUtility(modelId);
   return {
     ...(opts.modelGateway ? { gateway: opts.modelGateway } : {}),
     baseModelId,

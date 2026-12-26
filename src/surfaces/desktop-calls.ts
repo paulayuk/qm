@@ -45,7 +45,7 @@ export type DesktopCall = ((
 };
 
 export type DesktopClaude = (
-  request: { system: string; prompt: string },
+  request: { system: string; messages: string[] },
   onText: (text: string) => void,
   signal?: AbortSignal,
 ) => Promise<string>;
@@ -240,6 +240,7 @@ export async function claimDesktopCall(
   const id = installation ?? clientId;
   let won = false;
   let refused: string | undefined;
+  let args: unknown;
   const row = await uiState.update(idOf(principalId, callId), (current) => {
     won = false;
     refused = undefined;
@@ -254,7 +255,8 @@ export async function claimDesktopCall(
       const machines = (call.machines ?? []).filter((m) => m.id !== id);
       return { ...current, value: { ...call, machines: [...machines, { id, name: name ?? UNNAMED_MAC }] } };
     }
-    return { ...current, value: { ...call, claimedBy: clientId } };
+    args = call.args;
+    return { ...current, value: { ...call, args: null, claimedBy: clientId } };
   });
   const call = pendingOf(row);
   if (refused)
@@ -264,7 +266,7 @@ export async function claimDesktopCall(
   if (call && installation) await recordDesktopInstallation(uiState, principalId, installation, name);
   if (won && call?.list) return { list: true as const };
   if (won && call?.claude) await signals.send(call.runId, { kind: "client_result", callId, text: "" });
-  return won && call?.claimedBy === clientId ? { runId: call.runId, args: call.args, deadline: call.deadline } : null;
+  return won && call?.claimedBy === clientId ? { runId: call.runId, args, deadline: call.deadline } : null;
 }
 
 export async function continueDesktopCall(

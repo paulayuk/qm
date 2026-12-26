@@ -1,7 +1,13 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { getRuntimeConfig, type RuntimeConfig } from "./runtime-config-cache.ts";
 import { loadRuntimeConfig, saveRuntimeConfig, subscribeRuntimeConfig } from "./runtime-config-store";
-import { defaultEffortForModel, runtimeModelOptions, type EffortLevel, type ModelOption } from "./model-options";
+import {
+  defaultEffortForModel,
+  offeredHere,
+  runtimeModelOptions,
+  type EffortLevel,
+  type ModelOption,
+} from "./model-options";
 import { createModelPicker } from "./model-picker";
 import {
   loadoutActions,
@@ -151,7 +157,7 @@ function activeEntry(config: RuntimeConfig): LoadoutEntry {
 
 function contextPicker(scopeId: string) {
   const current = () => activeEntry(contextModelState.config!);
-  const options = () => optionsFor(contextModelState.config!);
+  const options = () => optionsFor(contextModelState.config!).filter(offeredHere);
   const actions = loadoutActions(
     options,
     current,

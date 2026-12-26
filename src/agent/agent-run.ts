@@ -1,3 +1,4 @@
+import { samePerson } from "../directory/person.ts";
 import { claudeCodeProvider } from "./claude-code-provider.ts";
 import { CLAUDE_CODE_PROVIDER } from "../model/claude-code.ts";
 import type { DesktopClaude } from "../surfaces/desktop-calls.ts";
@@ -659,6 +660,12 @@ export function createAgent(opts?: AgentOptions): Agent {
                     }
                     if (ts && steeredSeen.has(ts)) return;
                     if (!runActive(entry.agentSession) || toolAbort.signal.aborted) return false;
+                    if (
+                      route.model.provider === CLAUDE_CODE_PROVIDER &&
+                      request &&
+                      !samePerson(request.actor.externalId, turn.runtimeActorId)
+                    )
+                      return false;
                     const prepared = await turn.prepareSteer?.(text, request);
                     const prompt = prepared?.text ?? text;
                     if (!runActive(entry.agentSession) || toolAbort.signal.aborted) return false;

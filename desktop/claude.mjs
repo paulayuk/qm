@@ -19,7 +19,7 @@ export function registerClaude() {
     turn = new AbortController();
     try {
       const { askClaude } = await import("./claude-code.mjs");
-      return await askClaude({ prompt }, app.getPath("userData"), turn);
+      return await askClaude({ messages: [prompt] }, app.getPath("userData"), turn);
     } catch (error) {
       console.error("QM desktop Claude request failed", error);
       return { error: error.message };
