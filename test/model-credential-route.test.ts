@@ -86,6 +86,7 @@ test("admin model credentials are encrypted, write-only, live, and removable", a
         { id: "gpt-6-sol", name: "GPT-6 Sol", provider: "openai" },
         { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" },
         { id: "openrouter/auto", name: "OpenRouter Auto", provider: "openrouter" },
+        { id: "claude-code", name: "Claude on this computer", provider: "claude-code" },
       ],
     });
     const scopeBefore = await fetch(`${srv.base}/v1/admin/scopes/org%3Adefault-org`, { headers: ADMIN });
@@ -437,7 +438,14 @@ test("admin scope keeps the selected runtime model visible when its provider is 
         name: "Claude Opus 5",
         provider: "anthropic",
       },
+      { id: "claude-code", name: "Claude on this computer", provider: "claude-code" },
     ]);
+    const cron = await fetch(`${srv.base}/v1/admin/scopes/org%3Adefault-org/cron-runtime`, {
+      method: "PUT",
+      headers: ADMIN,
+      body: JSON.stringify({ modelId: "claude-code" }),
+    });
+    assert.match(await cron.text(), /only messages people send from the QM desktop app/);
   } finally {
     await srv.close();
   }

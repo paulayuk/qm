@@ -49,7 +49,8 @@ const current = (s: SettingsState): LoadoutEntry => ({
 function picker(s: SettingsState, inheritLabel?: string) {
   const state = { openMenu: null as string | null, menuQuery: "", effortLevel: "auto" as EffortLevel };
   const catalog: ModelCatalog = {
-    options: () => optionsFor(s.context),
+    options: () =>
+      optionsFor(s.context).filter((option) => s.key === "runtime" || String(option.model.provider) !== "claude-code"),
     supportsFast: (modelId) => (s.context.fastModeModelIds ?? []).includes(modelId),
     overridden: () => !s.draft.inherit,
   };

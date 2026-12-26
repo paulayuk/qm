@@ -5,7 +5,7 @@ import {
   modelGatewayRequest,
   type ModelGatewayTransportConfig,
 } from "./provider-endpoints.ts";
-import { CLAUDE_CODE_PROVIDER } from "./claude-code.ts";
+import { CLAUDE_CODE_MODEL_ID, CLAUDE_CODE_PROVIDER } from "./claude-code.ts";
 import { isClaudeSubscriptionToken } from "./claude-subscription.ts";
 import { customProviderName } from "./custom-providers.ts";
 import { isGatewayModelId } from "./gateway-models.ts";
@@ -147,7 +147,7 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
   ) => {
     const direct = (candidate: string | undefined | false): candidate is string =>
       !!candidate && !isGatewayModelId(candidate) && !!keys[String(resolveModel(companyServedId(candidate))?.provider)];
-    if (!own?.size || direct(id)) return id;
+    if (!own?.size || direct(id) || id === CLAUDE_CODE_MODEL_ID) return id;
     const providers = [...own].filter(isModelProvider);
     const candidates = utilityCall
       ? [auxiliaryModelFor(baseModelId()), ...providers.map(auxiliaryModelForProvider)]

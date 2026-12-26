@@ -406,7 +406,7 @@ export function modelSupported(id: string | undefined): boolean {
 export function defaultModel(configured?: string, providers?: ModelProviderAvailability): string {
   if (configured && (modelUnavailableReason(configured) || modelSupported(configured))) return configured;
   if (!providers) return DEFAULT_AGENT_MODEL_ID;
-  const billable = (id: string) => modelSupported(id) && modelServiceable(id, providers);
+  const billable = (id: string) => id !== CLAUDE_CODE_MODEL_ID && modelSupported(id) && modelServiceable(id, providers);
   return (
     PROVIDER_DEFAULT_MODEL_IDS.find(billable) ??
     selectableBaseModels(true)

@@ -81,13 +81,13 @@ export function registerWorkspaceClaude(assertWorkspace, ownerOf) {
     const owner = ownerOf(event, clientId);
     if (typeof request?.prompt !== "string" || typeof request.system !== "string")
       throw new Error("Invalid Claude request");
-    if (turns.has(owner)) throw new Error("Claude is still answering");
+    turns.get(owner)?.abort();
     const turn = new AbortController();
     turns.set(owner, turn);
     try {
       return await answer(event, request, clientId, turn);
     } finally {
-      turns.delete(owner);
+      if (turns.get(owner) === turn) turns.delete(owner);
     }
   });
   ipcMain.handle("qm:workspace-claude-stop", (event, clientId) => {

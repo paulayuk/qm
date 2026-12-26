@@ -27,7 +27,7 @@ test("every selectable base model resolves against the pi-ai registry", () => {
       m.id,
     );
     assert.ok(
-      ["anthropic", "openai", "openrouter"].includes(String(model.provider)),
+      ["anthropic", "openai", "openrouter", "claude-code"].includes(String(model.provider)),
       `${m.id} has unexpected provider ${model.provider}`,
     );
   }
@@ -68,6 +68,10 @@ test("the default base model follows the providers a deployment can actually bil
   }
   assert.equal(defaultModel(undefined, onlyProvider("openrouter")), "openrouter/auto");
   assert.equal(defaultModel(undefined, onlyProvider("openai")), "gpt-6.1-sol");
+  assert.equal(
+    defaultModel(undefined, { anthropic: false, openai: false, openrouter: false, modelIds: new Set() }),
+    "claude-opus-5",
+  );
   assert.equal(
     defaultModel(undefined, { anthropic: false, openai: false, openrouter: false, codexOAuth: true }),
     "gpt-6.1-sol",
@@ -124,6 +128,7 @@ test("the curated catalog contains only current model families", () => {
       "gpt-6-sol",
       "gpt-6-luna",
       "openrouter/auto",
+      "claude-code",
     ],
   );
   assert.equal(getRequiredModel("gpt-5.6-sol").contextWindow, 1_050_000);

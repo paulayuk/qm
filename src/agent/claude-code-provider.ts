@@ -1,4 +1,5 @@
 import {
+  contentText,
   createAssistantMessageEventStream,
   type Api,
   type AssistantMessage,
@@ -8,6 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { CLAUDE_CODE_MODEL } from "../model/claude-code.ts";
 import { KEYLESS_ENDPOINT } from "../model/custom-providers.ts";
+import { zeroUsage } from "../model/model-runtime.ts";
 import type { ProviderErrorInfo } from "../model/provider-capture.ts";
 import type { DesktopClaude } from "../surfaces/desktop-calls.ts";
 import { errMessage } from "../util/errors.ts";
@@ -18,18 +20,10 @@ const SYSTEM_PROMPT =
 const NO_DESKTOP_TEXT =
   "Claude on this computer answers only messages you send yourself from the QM desktop app. Open this chat there, or choose another model.";
 
-function textOf(message: Message): string {
-  if (typeof message.content === "string") return message.content;
-  return message.content
-    .filter((part): part is TextContent => part.type === "text")
-    .map((part) => part.text)
-    .join("\n");
-}
-
 function promptFrom(messages: readonly Message[]): string {
   const spoken = messages
     .filter((message) => message.role !== "toolResult")
-    .map((message) => ({ role: message.role, text: textOf(message) }))
+    .map((message) => ({ role: message.role, text: contentText(message.content) }))
     .filter((message) => message.text.trim());
   const answered = spoken.findLastIndex((message) => message.role === "assistant") + 1;
   const latest = spoken
@@ -53,14 +47,7 @@ export function claudeCodeProvider(ask: DesktopClaude | undefined, onRequest: ()
       api: model.api,
       provider: model.provider,
       model: model.id,
-      usage: {
-        input: 0,
-        output: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        totalTokens: 0,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-      },
+      usage: zeroUsage(),
       stopReason: "stop",
       timestamp: Date.now(),
     };

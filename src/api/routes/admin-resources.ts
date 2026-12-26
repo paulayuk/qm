@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_MODEL_ID, CLAUDE_CODE_NAME } from "../../model/claude-code.ts";
 import { parseSpendLimit, type SpendLimit } from "../../ratelimit/spend-limits.ts";
 import type { TeamChange } from "../../teams/teams.ts";
 import { decisionsResource } from "./decisions-resource.ts";
@@ -539,6 +540,8 @@ export const ADMIN_RESOURCES: readonly AdminResource[] = [
       const fastMode = (ctx.body as { fastMode?: unknown }).fastMode ?? (purpose ? undefined : false);
       if (typeof modelId !== "string" || !modelSupported(modelId))
         return { error: `model ${String(modelId)} is not supported` };
+      if (purpose && modelId === CLAUDE_CODE_MODEL_ID)
+        return { error: `${CLAUDE_CODE_NAME} answers only messages people send from the QM desktop app` };
       const thinkingLevels = thinkingLevelsFor(modelId);
       if (effortLevel !== undefined && (typeof effortLevel !== "string" || !thinkingLevels.includes(effortLevel)))
         return { error: `runtime requires effortLevel (${thinkingLevels.join(" | ")}) for ${modelId}` };

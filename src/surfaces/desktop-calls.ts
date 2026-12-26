@@ -129,6 +129,19 @@ async function recordDesktopInstallation(
     );
 }
 
+function pinFor(
+  { clientId, typedOn }: { clientId?: string; typedOn?: TurnRequest["typedOn"] },
+  named?: string,
+): Pick<PendingCall, "clientId" | "machine" | "unproven"> {
+  const machine = named ?? (typedOn?.desktopApp ? typedOn.installationId : undefined);
+  const unproven = typedOn?.desktopApp && !machine ? typedOn.window : undefined;
+  return {
+    ...(clientId && !named ? { clientId } : {}),
+    ...(machine ? { machine } : {}),
+    ...(unproven ? { unproven } : {}),
+  };
+}
+
 export function desktopCallFor(
   deps: RelayDeps & { publicWebUrl?: string | undefined },
   turn: ClientAddress & {
@@ -138,21 +151,14 @@ export function desktopCallFor(
   },
 ): DesktopCall | undefined {
   const { bus, uiState, signals } = deps;
-  const { runId, clientId, typedOn, ...to } = turn;
-  const installationId = typedOn?.desktopApp ? typedOn.installationId : undefined;
+  const { runId, clientId: _clientId, typedOn, ...to } = turn;
   if (!runId) return undefined;
   const desktopCall: DesktopCall = async (args, timeoutMs, signal) => {
     const { list, machine, ...rest } = (args ?? {}) as { list?: unknown; machine?: unknown; code?: unknown };
     if (list !== true && typeof rest.code !== "string") return { content: DESKTOP_CODE_REQUIRED_TEXT, isError: true };
     const callId = randomUUID();
     const named = typeof machine === "string" && machine ? machine : undefined;
-    const target = named ?? installationId;
-    const unproven = typedOn?.desktopApp === true && !target ? typedOn.window : undefined;
-    const pin = {
-      ...(clientId && !named ? { clientId } : {}),
-      ...(target ? { machine: target } : {}),
-      ...(unproven ? { unproven } : {}),
-    };
+    const pin = pinFor(turn, named);
     const pending: PendingCall =
       list === true
         ? { runId, args: null, deadline: Date.now() + LIST_WAIT_MS, list: true }
@@ -177,14 +183,16 @@ export function desktopCallFor(
     const claimed = last === undefined ? undefined : Boolean(last?.claimedBy);
     if (outcome === "cancelled" && claimed !== false) signalClient(bus, to, { kind: "desktop", callId, stop: true });
     if (outcome === "timeout" && claimed === false)
-      return target || unproven ? { content: NO_MAC_ANSWER_TEXT, isError: true } : noDesktop(deps.publicWebUrl);
+      return pin.machine || pin.unproven
+        ? { content: NO_MAC_ANSWER_TEXT, isError: true }
+        : noDesktop(deps.publicWebUrl);
     return outcome;
   };
   desktopCall.installation = async (machine) => {
     const known = knownMacs(await uiState.get(knownMacsKey(to.actorId)));
     const only = !machine && typedOn?.desktopApp === false && known.length === 1 ? known[0] : undefined;
     if (only) return { ...only, implied: true };
-    const id = machine || installationId;
+    const id = pinFor(turn, machine || undefined).machine;
     return known.find((m) => m.id === id);
   };
   return desktopCall;
@@ -194,16 +202,11 @@ export function desktopClaudeFor(
   deps: RelayDeps,
   turn: ClientAddress & { runId?: string; clientId?: string; typedOn?: TurnRequest["typedOn"] },
 ): DesktopClaude | undefined {
-  const { runId, clientId, typedOn, ...to } = turn;
+  const { runId, clientId: _clientId, typedOn, ...to } = turn;
   if (!runId || !typedOn?.desktopApp) return undefined;
-  const machine = typedOn.installationId;
   return async (request, onText, signal) => {
     const callId = randomUUID();
-    const pin = {
-      ...(clientId ? { clientId } : {}),
-      ...(machine ? { machine } : { unproven: typedOn.window }),
-    };
-    const pending: PendingCall = { runId, args: request, claude: true, ...pin };
+    const pending: PendingCall = { runId, args: request, claude: true, ...pinFor(turn) };
     const { outcome, last } = await relayToClient(deps, {
       to,
       pendingId: idOf(to.actorId, callId),
