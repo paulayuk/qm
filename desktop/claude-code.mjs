@@ -27,7 +27,7 @@ function assertPlan({ subscriptionType, apiKeySource }) {
   );
 }
 
-export async function askClaude(prompt, cwd, abortController) {
+export async function askClaude({ prompt, system }, cwd, abortController, onText) {
   const approved = Promise.withResolvers();
   const turn = query({
     prompt: (async function* () {
@@ -42,6 +42,8 @@ export async function askClaude(prompt, cwd, abortController) {
       settingSources: [],
       strictMcpConfig: true,
       persistSession: false,
+      ...(system ? { systemPrompt: system } : {}),
+      ...(onText ? { includePartialMessages: true } : {}),
     },
   });
   try {
@@ -49,6 +51,8 @@ export async function askClaude(prompt, cwd, abortController) {
     assertPlan(account);
     approved.resolve({ type: "user", message: { role: "user", content: prompt }, parent_tool_use_id: null });
     for await (const message of turn) {
+      if (message.type === "stream_event" && message.event.delta?.type === "text_delta")
+        onText(message.event.delta.text);
       if (message.type !== "result") continue;
       if (message.is_error)
         throw new Error(message.result || message.errors?.join("\n") || message.subtype, { cause: message });

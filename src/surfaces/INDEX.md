@@ -15,7 +15,7 @@ HTTP (routes are declared under `src/api/routes`; the handlers are here):
 - `GET /v1/slack/oauth/callback` (`src/api/routes/admin/slack-installation.ts#slackOAuthCallback`) → `src/surfaces/slack-installation.ts#async completeOAuth`.
 - Admin Slack routes (`src/api/routes/admin/slack-installation.ts#putSlackInstallation` and its neighbours) call the store's `set`, `attachHttpApp`, `createApp`, `deleteApp` and config-token methods, and the managed client's `start`. `putSlackInstallation` runs `src/surfaces/slack-installation.ts#validateSlackInstallation` before `set`; given a signing secret and no app token it calls `attachHttpApp` instead.
 - Admin Teams routes: `src/api/routes/admin/teams.ts#putTeams` tests the credentials with `src/surfaces/teams/client.ts#requestTeamsToken`; `src/api/routes/admin/teams.ts#getTeamsAppPackage` serves `src/surfaces/teams/manifest.ts#teamsAppPackage`.
-- `POST /v1/web/desktop/calls/:callId/claim` and `…/result` (`src/api/routes/desktop-calls.ts#desktopCallRoutes`) → `src/surfaces/desktop-calls.ts#claimDesktopCall`, `src/surfaces/desktop-calls.ts#answerDesktopCall`.
+- `POST /v1/web/desktop/calls/:callId/claim`, `…/partial` (`src/surfaces/desktop-calls.ts#continueDesktopCall`) and `…/result` (`src/api/routes/desktop-calls.ts#desktopCallRoutes`) → `src/surfaces/desktop-calls.ts#claimDesktopCall`, `src/surfaces/desktop-calls.ts#answerDesktopCall`.
 - `/v1/ui/canvas`, `/v1/ui/observe`, `/v1/ui/canvases/:sessionId` (`src/api/routes/ui-canvas.ts#uiCanvasRoutes`, which also holds the permission checks) → `src/surfaces/ui-canvas.ts#writeUiCanvas`, `src/surfaces/ui-canvas.ts#readUiCanvas`, `src/surfaces/client-relay.ts#relayToClient`.
 - `PUT /v1/ui-state` (`src/api/routes/surface.ts#putUiState`) → `src/surfaces/ui-state.ts#storeUiState`.
 
@@ -35,6 +35,7 @@ Per turn:
 - `src/surfaces/surface-tools.ts#createSurfaceToolDeps`: called once per turn (`src/core/orchestrator.ts#createSurfaceToolDeps`); returns the `src/tools/primitives.ts#SurfaceToolDeps` object the tool layer calls, or `undefined`.
 - `src/surfaces/registry.ts#turnCapabilities` and `src/surfaces/registry.ts#surfaceToolPrompt`: what the orchestrator reads for a turn's capabilities and the surface tool's text.
 - `src/surfaces/desktop-calls.ts#desktopCallFor`: the relay behind the `desktop` tool (`src/core/orchestrator.ts#desktopCallFor`). `src/surfaces/desktop-calls.ts#desktopInstallationOfTurn` runs when a web turn that carries a desktop client id is submitted (`src/api/routes/web-turns.ts#desktopInstallationOfTurn`).
+- `src/surfaces/desktop-calls.ts#desktopClaudeFor`: the same relay asking Claude on the sender's computer (`src/core/orchestrator.ts#desktopClaudeFor`). It has no overall deadline: each partial restarts a silence timer (`src/surfaces/desktop-calls.ts#CLAUDE_SILENCE_MS`), and when the turn names its window, only that window may claim it.
 - Retry and replay of surface posts: `src/surfaces/surface-tools.ts#resolveRunPosts` (`src/core/orchestrator.ts#resolveRunPosts`), `src/surfaces/surface-tools.ts#replayRecordedSurfaceAnswer` (`src/core/orchestrator/turn-replay.ts#replayRecordedSurfaceAnswer`), `src/surfaces/surface-tools.ts#enqueueDirectReply` (`src/core/orchestrator/reply-check.ts#enqueueDirectReply`).
 - `src/surfaces/approval-store.ts#deleteApprovalCards`: called when approvals are withdrawn (`src/core/orchestrator/approvals.ts#withdrawCallApprovals`) or expire (`src/core/approval-requester.ts#expireStaleApprovals`).
 
@@ -135,42 +136,42 @@ Teams:
 
 ## Files
 
-| File                                 | What it is                                                                                                                                                      |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/surfaces/contract.ts`           | The `Surface` contract types and small helpers.                                                                                                                 |
-| `src/surfaces/registry.ts`           | `createSurfaceRegistry` (unique kinds), `turnCapabilities`, `editableIn`, `surfaceToolPrompt`, `threadTargetIn`, constant `SLACK`.                              |
-| `src/surfaces/slack/adapter.ts`      | The Slack `Surface`: capabilities, prompt hints, `post`, `threadTarget`. Exports `createSlackSurface`, `slackSurfaceOrigin`.                                    |
-| `src/surfaces/turn-driver.ts`        | `runSurfaceTurn` and the `SurfaceTransport` and `SurfaceTurn` interfaces. Exports `HANDOFF_INSTRUCTION`, `statusPlaceholderKey`.                                |
-| `src/surfaces/turn-flow.ts`          | `createTurnFlow`: submit, wait, ack, in-flight pins, and small turn helpers.                                                                                    |
-| `src/surfaces/turn-presenters.ts`    | Ack presenter (delayed reaction, first-block ack) and goal-notice presenter.                                                                                    |
-| `src/surfaces/run-wait.ts`           | `createRunWaiter`: watches a run until terminal, fires hooks, detects stalls.                                                                                   |
-| `src/surfaces/refusals.ts`           | `refusalDelivery`, `refusalNote`, `postThenAckRunDelivery`.                                                                                                     |
-| `src/surfaces/surface-tools.ts`      | `createSurfaceToolDeps` and post-key recovery: `resolveRunPosts`, `replayRecordedSurfaceAnswer`, `enqueueDirectReply`, `surfaceToolsActive`, type `SpineState`. |
-| `src/surfaces/reactions.ts`          | Reaction directive parsing, budget, inbound-reaction turn text, reaction prompt text.                                                                           |
-| `src/surfaces/reply-directives.ts`   | `extractDirectives`: strips directives outside code spans.                                                                                                      |
-| `src/surfaces/attachments.ts`        | Inbound and outbound file helpers: `processInboundFiles`, `readOutgoingFiles`, `responseBytes`, `attachmentFromBytes`.                                          |
-| `src/surfaces/context-window.ts`     | Pure helpers for message windows and timestamps.                                                                                                                |
-| `src/surfaces/approval-cards.ts`     | Surface-neutral approval and keychain card constants and helpers.                                                                                               |
-| `src/surfaces/approval-store.ts`     | `createApprovalStore` (routes and enqueues cards, batches, `deliverPending`) and `deleteApprovalCards`.                                                         |
-| `src/surfaces/client-relay.ts`       | `signalClient`, `relayToClient`: UI signal to one person's client and wait for its result.                                                                      |
-| `src/surfaces/desktop-calls.ts`      | Desktop tool relay: `desktopCallFor`, `claimDesktopCall`, `answerDesktopCall`, installation ids, known Macs, result texts.                                      |
-| `src/surfaces/ui-canvas.ts`          | Canvas records in UI state: `readUiCanvas`, `writeUiCanvas`, `uiObserveKey`, `ALWAYS_ON_CANVAS`.                                                                |
-| `src/surfaces/ui-state.ts`           | `UiStateStore` type, `uiStateId`, `storeUiState`, key pattern and size constants.                                                                               |
-| `src/surfaces/user-settings.ts`      | `USER_SETTINGS` (per-person settings with kind, default and label), `userSettingError`, `INBOX_FILTERS`, `DEFAULT_INBOX_FILTER`.                                |
-| `src/surfaces/slack-installation.ts` | `createSlackInstallationStore`: stored Slack apps and tokens, app creation and OAuth, HTTP event receiver. Also `validateSlackInstallation`.                    |
-| `src/surfaces/slack-managed.ts`      | `createManagedSlack`: client of the install service and handler for its installation and event relays. `SlackInstallStartError`.                                |
-| `src/surfaces/slack-manifest.ts`     | `buildSlackAppManifest`, `slackBotManifestCreationUrl`, `slackOAuthAuthorizeUrl` from the manifest template.                                                    |
-| `src/surfaces/slack-app-icon.ts`     | `slackAppIconPng`: fetches an image, crops it square, returns a 512 px PNG.                                                                                     |
-| `src/surfaces/slack-runtime.ts`      | `createSlackRuntimeReconciler`, `SlackPluginStartCleanupError`.                                                                                                 |
-| `src/surfaces/slack-tenants.ts`      | `createTenantSlackRuntimes`: one runtime per discovered tenant, discovery every 5 s.                                                                            |
-| `src/surfaces/ando/client.ts`        | `createAndoClient`: `GenericChatClient` over Ando's REST API and MCP tools. Exports `ANDO_HOST`.                                                                |
-| `src/surfaces/ando/ids.ts`           | `encodeAndoId`, `decodeAndoId`: Ando string ids as decimal digit strings.                                                                                       |
-| `src/surfaces/ando/inbound.ts`       | `createAndoInbound`: authenticates Ando webhooks and maps them to generic-chat events.                                                                          |
-| `src/surfaces/teams/client.ts`       | `createTeamsClient`: `GenericChatClient` over the Bot Framework API. Exports `TEAMS_HOST`, `requestTeamsToken`, `TeamsTokenError`.                              |
-| `src/surfaces/teams/ids.ts`          | `TEAMS`, `TEAMS_ACTION_KEY`, base64url chat and user id codecs, `isTeamsChatType`.                                                                              |
-| `src/surfaces/teams/inbound.ts`      | `createTeamsInbound`: verifies Teams activities and maps them to generic-chat events.                                                                           |
-| `src/surfaces/teams/manifest.ts`     | `teamsAppManifest`, `teamsAppPackage`: the Teams app zip.                                                                                                       |
-| `src/surfaces/teams/assets/`         | The two PNG icons zipped into the Teams app package.                                                                                                            |
+| File                                 | What it is                                                                                                                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/surfaces/contract.ts`           | The `Surface` contract types and small helpers.                                                                                                                                  |
+| `src/surfaces/registry.ts`           | `createSurfaceRegistry` (unique kinds), `turnCapabilities`, `editableIn`, `surfaceToolPrompt`, `threadTargetIn`, constant `SLACK`.                                               |
+| `src/surfaces/slack/adapter.ts`      | The Slack `Surface`: capabilities, prompt hints, `post`, `threadTarget`. Exports `createSlackSurface`, `slackSurfaceOrigin`.                                                     |
+| `src/surfaces/turn-driver.ts`        | `runSurfaceTurn` and the `SurfaceTransport` and `SurfaceTurn` interfaces. Exports `HANDOFF_INSTRUCTION`, `statusPlaceholderKey`.                                                 |
+| `src/surfaces/turn-flow.ts`          | `createTurnFlow`: submit, wait, ack, in-flight pins, and small turn helpers.                                                                                                     |
+| `src/surfaces/turn-presenters.ts`    | Ack presenter (delayed reaction, first-block ack) and goal-notice presenter.                                                                                                     |
+| `src/surfaces/run-wait.ts`           | `createRunWaiter`: watches a run until terminal, fires hooks, detects stalls.                                                                                                    |
+| `src/surfaces/refusals.ts`           | `refusalDelivery`, `refusalNote`, `postThenAckRunDelivery`.                                                                                                                      |
+| `src/surfaces/surface-tools.ts`      | `createSurfaceToolDeps` and post-key recovery: `resolveRunPosts`, `replayRecordedSurfaceAnswer`, `enqueueDirectReply`, `surfaceToolsActive`, type `SpineState`.                  |
+| `src/surfaces/reactions.ts`          | Reaction directive parsing, budget, inbound-reaction turn text, reaction prompt text.                                                                                            |
+| `src/surfaces/reply-directives.ts`   | `extractDirectives`: strips directives outside code spans.                                                                                                                       |
+| `src/surfaces/attachments.ts`        | Inbound and outbound file helpers: `processInboundFiles`, `readOutgoingFiles`, `responseBytes`, `attachmentFromBytes`.                                                           |
+| `src/surfaces/context-window.ts`     | Pure helpers for message windows and timestamps.                                                                                                                                 |
+| `src/surfaces/approval-cards.ts`     | Surface-neutral approval and keychain card constants and helpers.                                                                                                                |
+| `src/surfaces/approval-store.ts`     | `createApprovalStore` (routes and enqueues cards, batches, `deliverPending`) and `deleteApprovalCards`.                                                                          |
+| `src/surfaces/client-relay.ts`       | `signalClient`, `relayToClient`: UI signal to one person's client and wait for its result.                                                                                       |
+| `src/surfaces/desktop-calls.ts`      | Desktop tool and Claude relay: `desktopCallFor`, `desktopClaudeFor`, `continueDesktopCall`, `claimDesktopCall`, `answerDesktopCall`, installation ids, known Macs, result texts. |
+| `src/surfaces/ui-canvas.ts`          | Canvas records in UI state: `readUiCanvas`, `writeUiCanvas`, `uiObserveKey`, `ALWAYS_ON_CANVAS`.                                                                                 |
+| `src/surfaces/ui-state.ts`           | `UiStateStore` type, `uiStateId`, `storeUiState`, key pattern and size constants.                                                                                                |
+| `src/surfaces/user-settings.ts`      | `USER_SETTINGS` (per-person settings with kind, default and label), `userSettingError`, `INBOX_FILTERS`, `DEFAULT_INBOX_FILTER`.                                                 |
+| `src/surfaces/slack-installation.ts` | `createSlackInstallationStore`: stored Slack apps and tokens, app creation and OAuth, HTTP event receiver. Also `validateSlackInstallation`.                                     |
+| `src/surfaces/slack-managed.ts`      | `createManagedSlack`: client of the install service and handler for its installation and event relays. `SlackInstallStartError`.                                                 |
+| `src/surfaces/slack-manifest.ts`     | `buildSlackAppManifest`, `slackBotManifestCreationUrl`, `slackOAuthAuthorizeUrl` from the manifest template.                                                                     |
+| `src/surfaces/slack-app-icon.ts`     | `slackAppIconPng`: fetches an image, crops it square, returns a 512 px PNG.                                                                                                      |
+| `src/surfaces/slack-runtime.ts`      | `createSlackRuntimeReconciler`, `SlackPluginStartCleanupError`.                                                                                                                  |
+| `src/surfaces/slack-tenants.ts`      | `createTenantSlackRuntimes`: one runtime per discovered tenant, discovery every 5 s.                                                                                             |
+| `src/surfaces/ando/client.ts`        | `createAndoClient`: `GenericChatClient` over Ando's REST API and MCP tools. Exports `ANDO_HOST`.                                                                                 |
+| `src/surfaces/ando/ids.ts`           | `encodeAndoId`, `decodeAndoId`: Ando string ids as decimal digit strings.                                                                                                        |
+| `src/surfaces/ando/inbound.ts`       | `createAndoInbound`: authenticates Ando webhooks and maps them to generic-chat events.                                                                                           |
+| `src/surfaces/teams/client.ts`       | `createTeamsClient`: `GenericChatClient` over the Bot Framework API. Exports `TEAMS_HOST`, `requestTeamsToken`, `TeamsTokenError`.                                               |
+| `src/surfaces/teams/ids.ts`          | `TEAMS`, `TEAMS_ACTION_KEY`, base64url chat and user id codecs, `isTeamsChatType`.                                                                                               |
+| `src/surfaces/teams/inbound.ts`      | `createTeamsInbound`: verifies Teams activities and maps them to generic-chat events.                                                                                            |
+| `src/surfaces/teams/manifest.ts`     | `teamsAppManifest`, `teamsAppPackage`: the Teams app zip.                                                                                                                        |
+| `src/surfaces/teams/assets/`         | The two PNG icons zipped into the Teams app package.                                                                                                                             |
 
 ## Tests
 

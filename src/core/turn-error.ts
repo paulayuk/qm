@@ -29,6 +29,7 @@ export type ProviderErrorCode =
   | "not_found"
   | "model_unavailable"
   | "bad_request"
+  | "own_computer"
   | "transient"
   | "unknown";
 

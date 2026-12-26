@@ -23,6 +23,7 @@ export function unfinishedTurnText(clause: string): string {
 
 export function userFacingFailureClause(result: FailureShape): string {
   if (result.refusalKind === "security_quarantine") return SECURITY_QUARANTINE_REFUSAL_TEXT;
-  if (result.status === "failed" || !result.reason) return providerBlockClause(result) ?? GENERIC_FAILURE_CLAUSE;
+  if ((result.status === "failed" && result.errorCode !== "own_computer") || !result.reason)
+    return providerBlockClause(result) ?? GENERIC_FAILURE_CLAUSE;
   return result.reason;
 }

@@ -197,7 +197,7 @@ export function ensureDeliveryStream(): void {
         return;
       }
       const ui = event.ui as
-        { kind?: string; key?: string; callId?: string; stop?: boolean; list?: boolean } | undefined;
+        { kind?: string; key?: string; callId?: string; stop?: boolean; list?: boolean; claude?: boolean } | undefined;
       if (event.state === "ui" && ui?.kind === "desktop")
         return handleDesktopSignal(ui, (path, body) => api(path, { method: "POST", body: JSON.stringify(body) }));
       if (event.state === "ui" && ui?.kind === "ui-state") {

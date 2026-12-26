@@ -21,7 +21,7 @@ export function providerBlockClause(result: FailureLike): string | undefined {
 
 export function userFacingFailureText(result: FailureLike): string {
   if (result.refusalKind === "security_quarantine") return SECURITY_QUARANTINE_REFUSAL_TEXT;
-  if (result.status === "refused" && result.reason) return result.reason;
+  if ((result.status === "refused" || result.errorCode === "own_computer") && result.reason) return result.reason;
   const blocked = providerBlockClause(result);
   if (blocked) return `I couldn't finish that: ${blocked}.`;
   return GENERIC_FAILURE_TEXT;

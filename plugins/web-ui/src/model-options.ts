@@ -1,4 +1,5 @@
 import { getRuntimeConfig, type RuntimeConfig } from "./runtime-config-cache.ts";
+import { claudeOnThisComputer } from "./desktop-computer.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getBaseModel, type ModelMetadata } from "./pi-models.ts";
 
@@ -127,7 +128,9 @@ function runtimeFor(scopeKey?: string | null): RuntimeOptions {
   let options = derived.get(config);
   if (!options) {
     options = {
-      options: runtimeModelOptions(config.models, config.modelCatalog),
+      options: runtimeModelOptions(config.models, config.modelCatalog).filter(
+        (option) => String(option.model.provider) !== "claude-code" || claudeOnThisComputer(),
+      ),
       defaultValue: config.effective.modelId,
     };
     derived.set(config, options);

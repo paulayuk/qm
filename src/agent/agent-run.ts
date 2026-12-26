@@ -1,3 +1,6 @@
+import { claudeCodeProvider } from "./claude-code-provider.ts";
+import { CLAUDE_CODE_PROVIDER } from "../model/claude-code.ts";
+import type { DesktopClaude } from "../surfaces/desktop-calls.ts";
 import {
   applyFastSpeed,
   buildModelRuntime,
@@ -351,10 +354,17 @@ export function createAgent(opts?: AgentOptions): Agent {
     ref: TurnSession["ref"],
     tools: ToolDefinition[],
     loadImage: ReplayImageLoader | undefined,
+    askClaude: DesktopClaude | undefined,
   ): Promise<{ entry: TurnSession }> {
     const reconstructed = await restoreReplayImages(reconstructMessagesFromHistory(history), loadImage);
 
     const modelRuntime = await buildModelRuntime(route.keys, route.gateway, "turn", "long");
+    const noteModelRequest = () => {
+      ref.modelCalls = (ref.modelCalls ?? 0) + 1;
+      ref.onModelRequest?.();
+    };
+    if (model.provider === CLAUDE_CODE_PROVIDER)
+      modelRuntime.registerProvider(CLAUDE_CODE_PROVIDER, claudeCodeProvider(askClaude, noteModelRequest));
     const { resourceLoader, settingsManager, cwd, agentDir, ephemeralCwd } = await createIsolatedResources(
       tempDirPrefix,
       systemPrompt,
@@ -387,8 +397,7 @@ export function createAgent(opts?: AgentOptions): Agent {
 
     const applyDocumentInputs = createTurnDocumentInputs();
     session.agent.onPayload = async (payload, model) => {
-      ref.modelCalls = (ref.modelCalls ?? 0) + 1;
-      ref.onModelRequest?.();
+      noteModelRequest();
       ref.stepPhase?.end();
       ref.stepPhase = undefined;
       ref.firstTokenPhase?.end();
@@ -469,6 +478,7 @@ export function createAgent(opts?: AgentOptions): Agent {
         ref,
         tools,
         turn.loadImage,
+        turn.askClaude,
       );
       try {
         const turnWallClockMs = turn.turnWallClockMs ?? defaultTurnWallClockMs;

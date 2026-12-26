@@ -39,6 +39,7 @@ const VERIFICATION_CODES: Record<ProviderErrorCode, keyof typeof VERIFICATION_FA
   not_found: "model_unavailable",
   model_unavailable: "model_unavailable",
   bad_request: "unsupported_configuration",
+  own_computer: "unsupported_configuration",
   context_too_long: "unsupported_configuration",
   refusal: "provider_failure",
   transient: "provider_failure",

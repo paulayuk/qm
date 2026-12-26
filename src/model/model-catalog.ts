@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { CLAUDE_CODE_PROVIDER } from "./claude-code.ts";
+import { isModelProvider } from "./provider-endpoints.ts";
 import { gatewayModelCatalog } from "./gateway-models.ts";
 import {
   modelSupported,
@@ -34,9 +36,7 @@ const cache = new WeakMap<typeof fetch, CacheEntry>();
 export function builtInModelCatalog(dynamic: readonly ModelCatalogEntry[] = []): ModelCatalogEntry[] {
   const builtIns = selectableBaseModels().flatMap((model) => {
     const provider = resolveModel(model.id)?.provider;
-    return provider === "anthropic" || provider === "openai" || provider === "openrouter"
-      ? [{ ...model, provider: provider as string }]
-      : [];
+    return isModelProvider(provider) || provider === CLAUDE_CODE_PROVIDER ? [{ ...model, provider }] : [];
   });
   const known = new Set(builtIns.map((model) => model.id));
   return [

@@ -1,4 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
+import { CLAUDE_CODE_MODEL_ID, CLAUDE_CODE_NAME } from "./claude-code.ts";
 
 export interface ModelEntry {
   id: string;
@@ -375,4 +376,5 @@ export const MODEL_REGISTRY: readonly ModelEntry[] = [
   { id: "openrouter/auto", name: "OpenRouter Auto", fastMode: false, base: true },
   { id: "claude-opus-4-7", name: "Claude Opus 4.7", fastMode: false, base: false },
   { id: "claude-opus-4-6", name: "Claude Opus 4.6", fastMode: false, base: false },
+  { id: CLAUDE_CODE_MODEL_ID, name: CLAUDE_CODE_NAME, fastMode: false, base: true },
 ];

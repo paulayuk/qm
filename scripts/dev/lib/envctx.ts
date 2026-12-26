@@ -3,6 +3,7 @@ import { appendFileSync, chmodSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { liveEnvPath } from "./pool.ts";
 import { localPostgresConfig } from "./postgres.ts";
+import { CLAUDE_CODE_MODEL_ID } from "../../../src/model/claude-code.ts";
 import { readEnvFile } from "../../../cli/src/util.ts";
 import { bestEffort, sha256Hex } from "./util.ts";
 import { run } from "./proc.ts";
@@ -128,9 +129,9 @@ export async function assembleEnv(opts: {
   if (env.ANTHROPIC_API_KEY || env.OPENAI_API_KEY) {
     if (!env.ANTHROPIC_API_KEY && env.OPENAI_API_KEY && !env.MODEL_PROVIDER) env.MODEL_PROVIDER = "openai";
     if (!env.PI_CAPTURE_REQUESTS) env.PI_CAPTURE_REQUESTS = "1";
-  } else {
+  } else if (env.PI_MODEL !== CLAUDE_CODE_MODEL_ID) {
     throw new Error(
-      `ANTHROPIC_API_KEY or OPENAI_API_KEY is required: dev instances exercise real LLM calls by default. Export a key or add one to ${liveEnvFile}.`,
+      `ANTHROPIC_API_KEY or OPENAI_API_KEY is required: dev instances exercise real LLM calls by default. Export a key, add one to ${liveEnvFile}, or set PI_MODEL=${CLAUDE_CODE_MODEL_ID} to answer from the QM desktop app.`,
     );
   }
 

@@ -5,6 +5,7 @@ import {
   modelGatewayRequest,
   type ModelGatewayTransportConfig,
 } from "./provider-endpoints.ts";
+import { CLAUDE_CODE_PROVIDER } from "./claude-code.ts";
 import { isClaudeSubscriptionToken } from "./claude-subscription.ts";
 import { customProviderName } from "./custom-providers.ts";
 import { isGatewayModelId } from "./gateway-models.ts";
@@ -42,6 +43,7 @@ export function modelBilling(viaGateway: boolean, personal: boolean): ModelBilli
 }
 
 export function accountSource(owner: "Company" | "Personal", provider: string, subscription: boolean): string {
+  if (provider === CLAUDE_CODE_PROVIDER) return "Your own Claude plan";
   if (provider === CODEX_SUBSCRIPTION_PROVIDER) return `${owner} ChatGPT subscription`;
   const custom = customProviderName(provider);
   if (custom) return custom;
@@ -166,7 +168,10 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
       ? personalModelId(requestedId, personalKeys)
       : directModelId(requestedId, keys, own, utilityCall);
     const model = getRequiredModel(personalKeys ? modelId : companyServedId(modelId), !personalKeys);
-    const billing = modelBilling(!!modelGatewayRequest(gateway, model), !!personalKeys);
+    const billing = modelBilling(
+      !!modelGatewayRequest(gateway, model),
+      !!personalKeys || model.provider === CLAUDE_CODE_PROVIDER,
+    );
     return {
       modelId,
       model,

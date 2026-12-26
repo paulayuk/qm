@@ -7,12 +7,20 @@ type Result = {
   images?: Array<{ data: string; mimeType: "image/png" | "image/jpeg" }>;
 };
 export type Desk = {
-  call(args: unknown, clientId: string, deadline: number): Promise<Result>;
+  call(args: unknown, clientId: string, deadline: number | undefined, onText: (text: string) => void): Promise<Result>;
   stop?(clientId: string): Promise<unknown>;
   name?(): Promise<string>;
   prove?(route: string): Promise<string>;
 };
-type Claim = { runId: string; args: unknown; deadline: number };
+type DesktopBridge = {
+  platform?: string;
+  computer?: Desk;
+  claude?: {
+    ask(args: unknown, clientId: string, onText: (text: string) => void): Promise<Result>;
+    stop(clientId: string): Promise<unknown>;
+  };
+};
+type Claim = { runId: string; args: unknown; deadline?: number };
 type Post = (path: string, body: unknown) => Promise<unknown>;
 
 const windowId = crypto.randomUUID();
@@ -24,15 +32,31 @@ const unlessGone = (error: unknown) => {
   throw error;
 };
 
+function bridge(): DesktopBridge | undefined {
+  return (globalThis as { window?: { qmDesktop?: DesktopBridge } }).window?.qmDesktop;
+}
+
 function desktop(): Desk | undefined {
-  return (globalThis as { window?: { qmDesktop?: { computer?: Desk; platform?: string } } }).window?.qmDesktop
-    ?.platform === "darwin"
-    ? (globalThis as { window?: { qmDesktop?: { computer?: Desk } } }).window?.qmDesktop?.computer
-    : undefined;
+  return bridge()?.platform === "darwin" ? bridge()?.computer : undefined;
+}
+
+function desktopClaude(): Desk | undefined {
+  const { claude, computer } = bridge() ?? {};
+  return (
+    claude && {
+      ...computer,
+      call: (args, clientId, _deadline, onText) => claude.ask(args, clientId, onText),
+      stop: (clientId) => claude.stop(clientId),
+    }
+  );
+}
+
+export function claudeOnThisComputer(): boolean {
+  return Boolean(bridge()?.claude);
 }
 
 export function inDesktopApp(): boolean {
-  return Boolean((globalThis as { window?: { qmDesktop?: unknown } }).window?.qmDesktop);
+  return Boolean(bridge());
 }
 
 export function webClientSurface(): "desktop" | "browser" {
@@ -40,7 +64,7 @@ export function webClientSurface(): "desktop" | "browser" {
 }
 
 export function desktopTurnId(): string | undefined {
-  return desktop() ? windowId : undefined;
+  return desktop() || claudeOnThisComputer() ? windowId : undefined;
 }
 
 let machineName: string | undefined;
@@ -100,20 +124,30 @@ export async function answerDesktopCall(callId: string, post: Post, desk = deskt
     return;
   }
   running.set(callId, claim.runId);
+  let sent: Promise<unknown> = Promise.resolve();
+  const onText = (text: string) => {
+    sent = sent
+      .then(() => post(`${path}/partial`, { desktopClientId: windowId, text }))
+      .catch(unlessGone)
+      .catch((error: unknown) => reportHandledError("desktop-computer", error));
+  };
   const result = await desk
-    .call(claim.args, claim.runId, claim.deadline)
+    .call(claim.args, claim.runId, claim.deadline, onText)
     .catch((error: unknown): Result => ({ content: errMessage(error), isError: true }))
     .finally(() => running.delete(callId));
-  await post(`${path}/result`, { desktopClientId: windowId, result }).catch(async (error: unknown) => {
-    reportHandledError("desktop-computer", error);
-    await post(`${path}/result`, {
-      desktopClientId: windowId,
-      result: {
-        content: `The desktop app ran the call but couldn't send its result: ${errMessage(error)}`,
-        isError: true,
-      },
+  await sent;
+  await post(`${path}/result`, { desktopClientId: windowId, result })
+    .catch(unlessGone)
+    .catch(async (error: unknown) => {
+      reportHandledError("desktop-computer", error);
+      await post(`${path}/result`, {
+        desktopClientId: windowId,
+        result: {
+          content: `The desktop app ran the call but couldn't send its result: ${errMessage(error)}`,
+          isError: true,
+        },
+      });
     });
-  });
 }
 
 export function stopDesktopCall(callId: string, desk = desktop()): void {
@@ -128,12 +162,18 @@ export async function reportDesktopMachine(callId: string, post: Post, desk = de
   await post(route, await claimBody(route, desk)).catch(unlessGone);
 }
 
-export function handleDesktopSignal(ui: { callId?: string; stop?: boolean; list?: boolean }, post: Post): void {
+export function handleDesktopSignal(
+  ui: { callId?: string; stop?: boolean; list?: boolean; claude?: boolean },
+  post: Post,
+): void {
   if (!ui.callId) return;
-  if (ui.stop) return stopDesktopCall(ui.callId);
+  const desk = ui.claude ? desktopClaude() : desktop();
+  if (ui.stop) return stopDesktopCall(ui.callId, desk);
   if (ui.list)
     return void reportDesktopMachine(ui.callId, post).catch((error: unknown) =>
       reportHandledError("desktop-computer", error),
     );
-  void answerDesktopCall(ui.callId, post).catch((error: unknown) => reportHandledError("desktop-computer", error));
+  void answerDesktopCall(ui.callId, post, desk).catch((error: unknown) =>
+    reportHandledError("desktop-computer", error),
+  );
 }
