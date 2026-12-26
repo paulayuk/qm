@@ -1,0 +1,38 @@
+main {
+  display: block;
+  padding: 28px;
+}
+.hint {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+textarea {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid #dcded5;
+  border-radius: 8px;
+  background: #fffefa;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+#status {
+  margin: 20px 0 8px;
+  color: var(--muted);
+  user-select: text;
+}
+#status.error {
+  color: #aa311e;
+}
+#answer {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

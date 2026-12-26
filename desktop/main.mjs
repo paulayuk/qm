@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { callComputer, registerComputerRuntime, stopComputer } from "./runtime.mjs";
 import { liveWindow } from "./live-window.mjs";
+import { registerClaude, showClaude } from "./claude.mjs";
 import { installationProver } from "./installation.mjs";
 import {
   registerComputerPermissions,
@@ -481,6 +482,7 @@ async function showInstance(url) {
 async function start() {
   if (await offerMoveToApplications()) return;
   registerComputerPermissions();
+  registerClaude();
   app.setAsDefaultProtocolClient("qm-desktop");
   try {
     ({ url: target, pendingCompany } = await readInstance(instanceConfig()));
@@ -661,6 +663,7 @@ async function start() {
               void liveWindow.open(stopComputer).catch((error) => dialog.showErrorBox("Live Control", error.message));
             },
           },
+          { label: "Claude on This Computer…", click: showClaude },
           { label: "Change Instance…", accelerator: "CmdOrCtrl+,", click: showSetup },
           {
             label: "Open in Browser",

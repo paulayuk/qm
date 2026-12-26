@@ -1,0 +1,64 @@
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { loginEnv, runShell } from "./shell.mjs";
+
+const PATH_MARK = "qm-path:";
+
+async function terminalPath(signal) {
+  signal.throwIfAborted();
+  const { stdout, ...outcome } = await runShell(
+    `"$SHELL" -ic 'printf "${PATH_MARK}%s\\n" "$PATH"'`,
+    undefined,
+    undefined,
+    true,
+    signal,
+  );
+  signal.throwIfAborted();
+  const found = stdout.split(PATH_MARK).at(1)?.split("\n")[0];
+  if (!found) throw new Error("Could not read your terminal's PATH.", { cause: outcome });
+  return found;
+}
+
+function assertPlan({ subscriptionType, apiKeySource }) {
+  if (subscriptionType) return;
+  throw new Error(
+    apiKeySource
+      ? "Claude Code is signed in with an API key, which is billed per use. Run claude in your terminal, type /login and choose your Claude plan."
+      : "Claude Code isn't signed in to a Claude plan. Run claude in your terminal, type /login and choose your Claude plan.",
+  );
+}
+
+export async function askClaude(prompt, cwd, abortController) {
+  const approved = Promise.withResolvers();
+  const turn = query({
+    prompt: (async function* () {
+      yield await approved.promise;
+    })(),
+    options: {
+      pathToClaudeCodeExecutable: "claude",
+      env: loginEnv(await terminalPath(abortController.signal)),
+      cwd,
+      abortController,
+      tools: [],
+      settingSources: [],
+      strictMcpConfig: true,
+      persistSession: false,
+    },
+  });
+  try {
+    const account = await turn.accountInfo();
+    assertPlan(account);
+    approved.resolve({ type: "user", message: { role: "user", content: prompt }, parent_tool_use_id: null });
+    for await (const message of turn) {
+      if (message.type !== "result") continue;
+      if (message.is_error)
+        throw new Error(message.result || message.errors?.join("\n") || message.subtype, { cause: message });
+      return { text: message.result, plan: account.subscriptionType };
+    }
+    throw new Error("Claude Code stopped before it answered.");
+  } catch (error) {
+    if (error.errorClass !== "executable_not_found") throw error;
+    throw new Error("Claude Code isn't installed on this computer. Install it, then try again.", { cause: error });
+  } finally {
+    turn.close();
+  }
+}

@@ -36,7 +36,7 @@ const apps = await packager({
   out: output,
   overwrite: true,
   asar: true,
-  ignore: /^\/(dist|test|desk(\/|$)|installer(\/|$)|package\.mjs)/,
+  ignore: /^\/(dist|test|desk(\/|$)|installer(\/|$)|package\.mjs|node_modules\/@anthropic-ai\/claude-agent-sdk-)/,
   ...(mac ? { extraResource: [path.join(directory, "desk/target/release/desk")] } : {}),
   ...(mac && identity ? { osxSign: { identity } } : {}),
 });
