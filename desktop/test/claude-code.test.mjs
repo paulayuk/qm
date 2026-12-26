@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { mock, test } from "node:test";
@@ -12,6 +12,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (type === "control_request")
     reply({ type: "control_response", response: { subtype: "success", request_id, response: { account: ${JSON.stringify(account)} } } });
   if (type === "user") {
+    require("node:fs").writeFileSync("heard", "");
     const heard = { message: JSON.stringify(message.content), key: process.env.ANTHROPIC_API_KEY, tools: process.argv.find((arg) => arg.startsWith("--tools=")) };
     reply({ type: "result", subtype: "success", is_error: false, result: JSON.stringify(heard) });
   }
@@ -37,8 +38,10 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   assert.equal(heard.key, undefined);
   assert.equal(heard.tools, "--tools=");
 
+  await rm(path.join(home, "heard"));
   await signIn({ apiKeySource: "/login managed key" });
   await assert.rejects(ask(), /billed per use/);
   await signIn({ tokenSource: "none" });
   await assert.rejects(ask(), /isn't signed in/);
+  await assert.rejects(access(path.join(home, "heard")), { code: "ENOENT" });
 });

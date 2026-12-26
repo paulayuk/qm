@@ -1,7 +1,6 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { askClaude } from "./claude-code.mjs";
 
 const url = pathToFileURL(path.join(import.meta.dirname, "claude.html")).href;
 let window;
@@ -19,8 +18,10 @@ export function registerClaude() {
     if (turn) throw new Error("Claude is still answering");
     turn = new AbortController();
     try {
+      const { askClaude } = await import("./claude-code.mjs");
       return await askClaude(prompt, app.getPath("userData"), turn);
     } catch (error) {
+      console.error("QM desktop Claude request failed", error);
       return { error: error.message };
     } finally {
       turn = undefined;

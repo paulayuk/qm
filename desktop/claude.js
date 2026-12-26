@@ -14,6 +14,6 @@ form.addEventListener("submit", async (event) => {
     .catch((failure) => ({ error: failure.message }));
   button.disabled = false;
   status.className = error ? "error" : "";
-  status.textContent = error ?? `Answered on this computer with your ${plan} plan.`;
+  status.textContent = error ?? `Answered on this computer with ${plan}.`;
   answer.textContent = text ?? "";
 });

@@ -55,7 +55,7 @@ export function loginEnv(searchPath) {
   );
 }
 
-export function runShell(command, cwd, deadline, unsandboxed = false) {
+export function runShell(command, cwd, deadline, unsandboxed = false, signal = undefined) {
   const { shell, homedir } = os.userInfo();
   const env = loginEnv("/usr/bin:/bin:/usr/sbin:/sbin");
   if (cwd !== undefined && !statSync(cwd, { throwIfNoEntry: false })?.isDirectory())
@@ -73,22 +73,28 @@ export function runShell(command, cwd, deadline, unsandboxed = false) {
     const stdout = capture(child.stdout);
     const stderr = capture(child.stderr);
     let timedOut = false;
-    const timer = setTimeout(
-      () => {
-        timedOut = true;
-        kill(child);
-      },
-      Math.max(1, deadline - Date.now()),
-    );
+    const stop = () => kill(child);
+    signal?.addEventListener("abort", stop);
+    const timer =
+      deadline === undefined
+        ? undefined
+        : setTimeout(
+            () => {
+              timedOut = true;
+              stop();
+            },
+            Math.max(1, deadline - Date.now()),
+          );
     child.on("error", (error) => {
       clearTimeout(timer);
       running.delete(child);
       reject(error);
     });
-    child.on("close", (exitCode, signal) => {
+    child.on("close", (exitCode, exitSignal) => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
       running.delete(child);
-      resolve({ exitCode, signal, timedOut, stdout: stdout(), stderr: stderr() });
+      resolve({ exitCode, signal: exitSignal, timedOut, stdout: stdout(), stderr: stderr() });
     });
   });
 }

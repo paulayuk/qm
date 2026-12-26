@@ -1,33 +1,20 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { accessSync, constants } from "node:fs";
-import path from "node:path";
 import { loginEnv, runShell } from "./shell.mjs";
 
 const PATH_MARK = "qm-path:";
 
-async function terminalPath() {
-  const { stdout, stderr } = await runShell(
+async function terminalPath(signal) {
+  const { stdout, ...outcome } = await runShell(
     `"$SHELL" -ic 'printf "${PATH_MARK}%s\\n" "$PATH"'`,
     undefined,
-    Date.now() + 10_000,
+    undefined,
     true,
+    signal,
   );
+  signal.throwIfAborted();
   const found = stdout.split(PATH_MARK).at(1)?.split("\n")[0];
-  if (!found) throw new Error(`Could not read your terminal's PATH. ${stderr}`.trim());
+  if (!found) throw new Error("Could not read your terminal's PATH.", { cause: outcome });
   return found;
-}
-
-function findClaude(searchPath) {
-  for (const folder of searchPath.split(path.delimiter)) {
-    const file = path.join(folder, "claude");
-    try {
-      accessSync(file, constants.X_OK);
-      return file;
-    } catch (error) {
-      if (!["ENOENT", "ENOTDIR", "EACCES"].includes(error.code)) throw error;
-    }
-  }
-  throw new Error("Claude Code isn't installed on this computer. Install it, then try again.");
 }
 
 function assertPlan({ subscriptionType, apiKeySource }) {
@@ -40,13 +27,14 @@ function assertPlan({ subscriptionType, apiKeySource }) {
 }
 
 export async function askClaude(prompt, cwd, abortController) {
-  const searchPath = await terminalPath();
-  abortController.signal.throwIfAborted();
+  const approved = Promise.withResolvers();
   const turn = query({
-    prompt,
+    prompt: (async function* () {
+      yield await approved.promise;
+    })(),
     options: {
-      pathToClaudeCodeExecutable: findClaude(searchPath),
-      env: loginEnv(searchPath),
+      pathToClaudeCodeExecutable: "claude",
+      env: loginEnv(await terminalPath(abortController.signal)),
       cwd,
       abortController,
       tools: [],
@@ -58,12 +46,16 @@ export async function askClaude(prompt, cwd, abortController) {
   try {
     const account = await turn.accountInfo();
     assertPlan(account);
+    approved.resolve({ type: "user", message: { role: "user", content: prompt }, parent_tool_use_id: null });
     for await (const message of turn) {
       if (message.type !== "result") continue;
       if (message.is_error) throw new Error(message.result ?? message.errors.join("\n"));
       return { text: message.result, plan: account.subscriptionType };
     }
     throw new Error("Claude Code stopped before it answered.");
+  } catch (error) {
+    if (error.errorClass !== "executable_not_found") throw error;
+    throw new Error("Claude Code isn't installed on this computer. Install it, then try again.", { cause: error });
   } finally {
     turn.close();
   }
