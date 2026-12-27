@@ -45,10 +45,14 @@ export type DesktopCall = ((
 };
 
 export type DesktopClaude = (
-  request: { system: string; messages: string[] },
+  request: {
+    system: string;
+    messages: string[];
+    tools: Array<{ name: string; description: string; inputSchema: object }>;
+  },
   onText: (text: string) => void,
   signal?: AbortSignal,
-) => Promise<string>;
+) => Promise<{ text: string; toolCalls: NonNullable<ClientToolResult["toolCalls"]> }>;
 
 interface PendingCall {
   runId: string;
@@ -218,7 +222,7 @@ export function desktopClaudeFor(
     });
     if (typeof outcome === "object") {
       if (outcome.isError) throw new Error(outcome.content);
-      return outcome.content;
+      return { text: outcome.content, toolCalls: outcome.toolCalls ?? [] };
     }
     signalClient(deps.bus, to, { kind: "desktop", callId, claude: true, stop: true });
     if (outcome === "cancelled") throw new Error("The answer was stopped.");

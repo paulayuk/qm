@@ -68,7 +68,9 @@ import type { LiveEditSaved } from "../deploy/live-edits.ts";
 import { createAppFiles, type AppFiles } from "./app-files.ts";
 import type { AclStore } from "../acl/acl-store.ts";
 import type { AuditLog } from "../audit/audit-log.ts";
-import type { OutboundFile } from "../core/attachments.ts";
+import type { OpenStoredFile, OutboundFile } from "../core/attachments.ts";
+import { documentFallbackText, MAX_EXTRACTED_FILE_BYTES } from "../core/documents.ts";
+import { collectBlob } from "../persistence/blob-transfer.ts";
 import { errMessage, withCleanup } from "../util/errors.ts";
 import { tracePhase } from "../../plugins/chassis/src/error-reporting.ts";
 import { quotedData, trimTrailingSlashes, tryDecodeUtf8 } from "../util/text.ts";
@@ -197,10 +199,32 @@ export class CommandDenied extends Error {
   }
 }
 
+type OpenOwnedFile = (
+  ...args: Parameters<OpenStoredFile>
+) => Promise<(NonNullable<Awaited<ReturnType<OpenStoredFile>>> & { ownerScopeId: ScopeId }) | null>;
+
+const STORED_FILE_DIR = "shared/files/";
+
+async function storedFileText(
+  { stream, ...file }: NonNullable<Awaited<ReturnType<OpenStoredFile>>>,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (file.sizeBytes > MAX_EXTRACTED_FILE_BYTES) {
+    stream.destroy();
+    return `[${file.name} is too large to read here: ${file.sizeBytes} bytes, limit ${MAX_EXTRACTED_FILE_BYTES}]`;
+  }
+  const bytes = await collectBlob(stream);
+  return (
+    tryDecodeUtf8(bytes) ??
+    documentFallbackText({ name: file.name, mimeType: file.mimetype, dataBase64: bytes.toString("base64") }, signal)
+  );
+}
+
 interface ReadResult {
   content: string | null;
   sourceScopeId: ScopeId | null;
   shared?: true;
+  paged?: true;
   outsideWorkspace?: true;
   error?: string;
   errorCode?: SharedFileErrorCode;
@@ -571,6 +595,7 @@ export interface ToolContextDeps {
   editingApp?: string;
   acl: AclStore;
   files?: FileArtifactStore;
+  openStored?: OpenOwnedFile;
   auditLog?: AuditLog;
   createdBy: string;
   botActor?: boolean;
@@ -1076,6 +1101,16 @@ export function createToolContext(deps: ToolContextDeps): ToolContext {
         const live = deps.context ? await withAbort(() => deps.context!.liveFiles(), signal) : deps.grantedHandles;
         const names = [...new Set(live.map((handle) => handle.handlePath))].sort();
         return { content: names.length ? names.join("\n") : "[no files are shared with you]", sourceScopeId: null };
+      }
+      if (path.startsWith(STORED_FILE_DIR)) {
+        const stored = await withAbort(async () => deps.openStored?.(path.split("/")[2]!), signal);
+        if (!stored) return { content: null, sourceScopeId: null };
+        return {
+          content: await storedFileText(stored, signal),
+          sourceScopeId: stored.ownerScopeId,
+          shared: true,
+          paged: true,
+        };
       }
       const sharedFile = deps.context
         ? await withAbort(() => deps.context!.readFile(path), signal)

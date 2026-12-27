@@ -12,6 +12,7 @@ import {
 } from "../persistence/blob-transfer.ts";
 import { fileArtifactId, type FileArtifactStore, type FileDirection } from "../files/file-artifact-store.ts";
 import { swallowAs } from "../util/errors.ts";
+import { isObj } from "../util/objects.ts";
 import { clampUtf8 } from "../util/text.ts";
 import { MIME_BY_EXT, fileContentRequest } from "./documents.ts";
 import { hashId } from "../util/crypto.ts";
@@ -300,7 +301,7 @@ export function deliveryNote(manifest: string): string {
   return `${DELIVERY_NOTE_PREFIX}${manifest.replace(/\s+/g, " ").trim()}]`;
 }
 
-export type OutboundFile = string | { file_id: string };
+export type OutboundFile = string | { file_id: string } | { name: string; text: string };
 
 export type OpenStoredFile = (id: string) => Promise<{
   name: string;
@@ -309,30 +310,33 @@ export type OpenStoredFile = (id: string) => Promise<{
   stream: Readable;
 } | null>;
 
+const filled = (value: unknown): value is string => typeof value === "string" && Boolean(value.trim());
+
+function isOutboundFile(file: unknown): file is OutboundFile {
+  if (!isObj(file)) return filled(file);
+  const { file_id: id, name, text, ...rest } = file;
+  if (Object.keys(rest).length) return false;
+  return name === undefined && text === undefined ? filled(id) : id === undefined && filled(name) && filled(text);
+}
+
 export function parseOutboundFiles(
   value: unknown,
 ): { ok: true; files: OutboundFile[] } | { ok: false; message: string } {
   if (value === undefined) return { ok: true, files: [] };
-  if (
-    !Array.isArray(value) ||
-    value.some((file) =>
-      typeof file === "string"
-        ? !file.trim()
-        : !file ||
-          typeof file !== "object" ||
-          Array.isArray(file) ||
-          Object.keys(file).length !== 1 ||
-          typeof file.file_id !== "string" ||
-          !file.file_id.trim(),
-    )
-  )
-    return { ok: false, message: 'files must be workspace path strings or {file_id: "stored Files ID"} objects' };
+  if (!Array.isArray(value) || !value.every(isOutboundFile))
+    return {
+      ok: false,
+      message: 'files must be workspace path strings, {file_id: "stored Files ID"} or {name, text} objects',
+    };
   if (value.length > MAX_OUTBOUND_FILES) return { ok: false, message: `too many files (max ${MAX_OUTBOUND_FILES})` };
   if (value.some((file) => typeof file === "string" && hasParentPathSegment(file)))
     return { ok: false, message: "files must stay inside the workspace — no .. path segments" };
   return {
     ok: true,
-    files: value.map((file) => (typeof file === "string" ? file.trim() : { file_id: file.file_id.trim() })),
+    files: value.map((file) => {
+      if (typeof file === "string") return file.trim();
+      return "text" in file ? file : { file_id: file.file_id.trim() };
+    }),
   };
 }
 
@@ -368,17 +372,16 @@ export async function collectNamedOutbound(
   let target: SandboxHandle | undefined;
   try {
     for (const [i, file] of parsed.files.entries()) {
-      const storedId = typeof file === "string" ? undefined : file.file_id;
-      const label = typeof file === "string" ? file : file.file_id;
+      const storedId = typeof file === "object" && "file_id" in file ? file.file_id : undefined;
+      const label = typeof file === "string" ? file : (storedId ?? (file as { name: string }).name);
       let bytes: Uint8Array | undefined;
       let stored: Awaited<ReturnType<OpenStoredFile>> = null;
       if (typeof file === "string") {
         if (!sandbox) throw new Error("sandbox file access is not available");
         target ??= typeof handle === "function" ? await handle() : handle;
         bytes = (await sandbox.readFileBytes(target, file)) ?? undefined;
-      } else {
-        stored = (await openStored?.(file.file_id)) ?? null;
-      }
+      } else if ("text" in file) bytes = Buffer.from(file.text);
+      else stored = (await openStored?.(file.file_id)) ?? null;
       if (!bytes && !stored) {
         missing.push(label);
         continue;

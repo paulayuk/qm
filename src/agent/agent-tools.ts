@@ -112,6 +112,7 @@ export interface AgentToolsOptions {
   surfaceName?: string;
   surfacePrompt?: SurfaceToolPrompt;
   clientTools?: readonly ClientToolDeclaration[];
+  sharedDataOnly?: boolean;
 }
 
 export type CoreToolOptions = Omit<
@@ -125,6 +126,7 @@ export type CoreToolOptions = Omit<
   | "surfacePrompt"
   | "delegateWork"
   | "clientTools"
+  | "sharedDataOnly"
 >;
 
 export function coreToolOptions(config: Config): CoreToolOptions {
@@ -156,6 +158,7 @@ export function pauseStampAfterToolCall(
   return async () => (endedOnPurpose(ref) ? { terminate: true } : undefined);
 }
 
+const SHARED_DATA_TOOL_NAMES = new Set(["memory", "history", "files", "attach"]);
 const APP_EDIT_TOOL_NAMES = new Set(["app_files", "apps", "auto_pilot", "execute", "skills", "files", "history"]);
 const EPHEMERAL_OMITTED_TOOLS = new Set([
   "apps",
@@ -200,8 +203,8 @@ export function createAgentTools(ref: ToolContextRef, opts?: AgentToolsOptions):
     }),
     resourceTool("files", {
       read,
-      ...(!opts?.ephemeral ? { write } : {}),
-      ...(!opts?.ephemeral && controlTools ? { share: sharingTool("file") } : {}),
+      ...(!opts?.ephemeral && !opts?.sharedDataOnly ? { write } : {}),
+      ...(!opts?.ephemeral && !opts?.sharedDataOnly && controlTools ? { share: sharingTool("file") } : {}),
     }),
     resourceTool("apps", {
       publish,
@@ -253,6 +256,7 @@ export function createAgentTools(ref: ToolContextRef, opts?: AgentToolsOptions):
   const active = tools.filter(
     (t) =>
       (!ref.current?.appFiles || APP_EDIT_TOOL_NAMES.has(t.name)) &&
+      (!opts?.sharedDataOnly || SHARED_DATA_TOOL_NAMES.has(t.name)) &&
       (!opts?.ephemeral || !EPHEMERAL_OMITTED_TOOLS.has(t.name)) &&
       (opts?.readOnly
         ? READ_ONLY_TOOL_NAMES.has(t.name) || inline.has(t.name) || connectorTools.includes(t)

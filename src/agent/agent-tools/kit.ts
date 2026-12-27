@@ -26,8 +26,15 @@ export const outboundFilesSchema = Type.Array(
   Type.Union([
     Type.String({ minLength: 1 }),
     Type.Object({ file_id: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
+    Type.Object(
+      { name: Type.String({ minLength: 1 }), text: Type.String({ minLength: 1 }) },
+      { additionalProperties: false },
+    ),
   ]),
-  { maxItems: MAX_OUTBOUND_FILES, description: 'Workspace paths or {file_id: "stored Files ID"} objects.' },
+  {
+    maxItems: MAX_OUTBOUND_FILES,
+    description: 'Workspace paths, {file_id: "stored Files ID"} or a new text file as {name, text}.',
+  },
 );
 export const outboundSandboxSchema = Type.Optional(
   Type.String({

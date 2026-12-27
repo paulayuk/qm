@@ -16,6 +16,7 @@ import { swallow, swallowAs } from "../util/errors.ts";
 import { CHARS_PER_TOKEN } from "../util/tokens.ts";
 
 export const MAX_DOCUMENT_BYTES = 8_000_000;
+export const MAX_EXTRACTED_FILE_BYTES = 32_000_000;
 export const MAX_DOCUMENTS = 10;
 export const MAX_DOCUMENT_TEXT_CHARS = 200_000;
 const TEXT_EXTENSIONS = new Set(
@@ -306,7 +307,11 @@ export function documentText(document: DocumentInput, signal?: AbortSignal): Pro
       throw new Error("this file format requires a provider with native file input support");
     return new Promise<ExtractedDocumentText>((resolve, reject) => {
       const worker = new Worker(new URL("./document-text-worker.ts", import.meta.url), {
-        workerData: { dataBase64: document.dataBase64, maxChars: MAX_DOCUMENT_TEXT_CHARS },
+        workerData: {
+          dataBase64: document.dataBase64,
+          maxChars: MAX_DOCUMENT_TEXT_CHARS,
+          maxBytes: MAX_EXTRACTED_FILE_BYTES,
+        },
         execArgv: [],
         resourceLimits: { maxOldGenerationSizeMb: 192 },
       });

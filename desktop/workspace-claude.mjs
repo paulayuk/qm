@@ -24,7 +24,7 @@ async function askPermission(sender, origin) {
     type: "question",
     message: `Let ${new URL(origin).host} use Claude on this computer?`,
     detail:
-      "Messages you send there will be answered by your own Claude plan and count toward its limits. Claude can't open your files or run commands, and your Claude login stays on this computer.",
+      "Messages you send there will be answered by your own Claude plan and count toward its limits. Claude can use the memory and files shared in that workspace, but can't open your own files or run commands, and your Claude login stays on this computer.",
     buttons: ["Allow", "Don't Allow"],
     defaultId: 1,
     cancelId: 1,
@@ -67,10 +67,10 @@ async function answer({ sender, senderFrame }, request, clientId, turn) {
       };
     turn.signal.throwIfAborted();
     const { askClaude } = await import("./claude-code.mjs");
-    const { text } = await askClaude(request, app.getPath("userData"), turn, (delta) => {
+    const { text, toolCalls } = await askClaude(request, app.getPath("userData"), turn, (delta) => {
       unsent += delta;
     });
-    return { content: text };
+    return { content: text, toolCalls };
   } catch (error) {
     console.error("QM desktop Claude request failed", error);
     return { content: error.message, isError: true };
@@ -85,7 +85,11 @@ export function registerWorkspaceClaude(assertWorkspace, ownerOf) {
   ipcMain.handle("qm:workspace-claude-ask", async (event, request, clientId) => {
     assertWorkspace(event);
     const owner = ownerOf(event, clientId);
-    if (!request?.messages?.every?.((text) => typeof text === "string") || typeof request.system !== "string")
+    if (
+      !request?.messages?.every?.((text) => typeof text === "string") ||
+      typeof request.system !== "string" ||
+      !(request.tools ?? []).every?.(({ name }) => typeof name === "string")
+    )
       throw new Error("Invalid Claude request");
     turns.get(owner)?.abort();
     const turn = new AbortController();

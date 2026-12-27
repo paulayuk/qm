@@ -29,8 +29,8 @@ export function fakeToolContext(sink?: { lastExecOpts?: Parameters<ToolContext["
     async attach(files) {
       return {
         ok: true,
-        files: files.map((name) => ({
-          name: typeof name === "string" ? name : name.file_id,
+        files: files.map((file) => ({
+          name: typeof file === "string" ? file : Object.values(file)[0]!,
           mimetype: "text/plain",
           sizeBytes: 1,
         })),

@@ -2133,6 +2133,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           ...(editingApp ? { editingApp } : {}),
           acl: deps.acl,
           files: deps.files,
+          openStored: openStoredOutbound,
           auditLog: deps.auditLog,
           createdBy: actor.id,
           botActor: input.botActor,

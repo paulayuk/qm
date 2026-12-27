@@ -106,3 +106,54 @@ test("a colleague's message sent mid-answer never runs on the first person's Cla
   assert.equal(result!.reply, "Done.");
   assert.equal(announced.length, 0);
 });
+
+test("Claude on the computer saves memory and files that a later chat finds, and can use nothing else", async () => {
+  const ask = async (user: string, text: string, ...toolCalls: Array<{ name: string; arguments: object }>) => {
+    const { body } = await post("turn", { text, threadRef: `web:${user}:${randomUUID()}`, desktopClientId }, user);
+    const heard = [];
+    for (const step of [...toolCalls, undefined]) {
+      const call = await next(() => announced.shift());
+      heard.push((await post(`desktop/calls/${call}/claim`, { desktopClientId }, user)).body.args);
+      const result = { content: step ? "" : "Done.", ...(step ? { toolCalls: [{ id: randomUUID(), ...step }] } : {}) };
+      await post(`desktop/calls/${call}/result`, { desktopClientId, result }, user);
+    }
+    return { heard, result: (await built.runs.waitFor(body.runId, 10_000)).result! };
+  };
+  const saved = await ask(
+    "alice",
+    "Remember the launch and write it down",
+    { name: "memory", arguments: { action: "add", facts: [{ text: "The launch is on 9 March." }] } },
+    {
+      name: "attach",
+      arguments: { files: [{ name: "launch.md", text: `Launch at noon.${" ".repeat(210_000)}Bring cake.` }] },
+    },
+  );
+  assert.deepEqual(saved.heard[0].tools.map(({ name }: { name: string }) => name).sort(), [
+    "attach",
+    "files",
+    "history",
+    "memory",
+  ]);
+  const [file] = saved.result.attachments!;
+  assert.equal(file!.name, "launch.md");
+  const readFile = { name: "files", arguments: { action: "read", path: `shared/files/${file!.artifactId}/launch.md` } };
+  const found = await ask(
+    "alice",
+    "When is it?",
+    { name: "memory", arguments: { action: "search", query: "launch" } },
+    readFile,
+    { ...readFile, arguments: { ...readFile.arguments, offset: 209_000 } },
+    { name: "files", arguments: { action: "write", path: "notes.md", content: "x" } },
+    { name: "execute", arguments: { command: "ls" } },
+  );
+  const outputs = ({ heard }: typeof found) =>
+    heard.slice(1).map(({ messages }) => JSON.parse(messages.at(-1)).text as string);
+  const answers = outputs(found);
+  assert.match(answers[0]!, /9 March/);
+  assert.match(answers[1]!, /Launch at noon\..*read on with offset/s);
+  assert.match(answers[2]!, /^[^L]*Bring cake\.$/);
+  assert.match(answers[3]!, /expected "read"/);
+  assert.match(answers[4]!, /not found/);
+  assert.equal(found.result.reply, "Done.");
+  assert.match(outputs(await ask("bob", "Open it", readFile))[0]!, /not found|no such/i);
+});

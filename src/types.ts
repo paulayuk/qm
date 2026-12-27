@@ -478,6 +478,7 @@ export interface ClientToolResult {
   content: string;
   structured?: unknown;
   isError?: boolean;
+  toolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
 }
 
 export type TurnRequest = TurnRequestFields & { surface: string } & SurfaceClient;

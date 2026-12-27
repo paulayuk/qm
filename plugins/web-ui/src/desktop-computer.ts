@@ -5,6 +5,7 @@ type Result = {
   content: string;
   isError?: boolean;
   images?: Array<{ data: string; mimeType: "image/png" | "image/jpeg" }>;
+  toolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
 };
 export type Desk = {
   call(args: unknown, clientId: string, deadline: number | undefined, onText: (text: string) => void): Promise<Result>;

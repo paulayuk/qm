@@ -44,14 +44,11 @@ export function createAttachStaging(ctx: AttachToolsContext): StagedAttachments 
     if (ctx.noFiles) return { ok: false, message: NO_FILES };
     const parsed = parseOutboundFiles(files);
     if (!parsed.ok) return { ok: false, message: parsed.message };
-    const keyed = new Map(
-      parsed.files.map((file) => [
-        typeof file === "string"
-          ? JSON.stringify(["path", sandboxId ?? null, file])
-          : JSON.stringify(["file", file.file_id]),
-        file,
-      ]),
-    );
+    const keyOf = (file: OutboundFile): string => {
+      if (typeof file === "string") return JSON.stringify(["path", sandboxId ?? null, file]);
+      return JSON.stringify("text" in file ? ["text", file.name] : ["file", file.file_id]);
+    };
+    const keyed = new Map(parsed.files.map((file) => [keyOf(file), file]));
     const paths = [...keyed.values()];
     const keys = [...keyed.keys()];
     if (!paths.length) return { ok: false, message: "attach needs at least one file" };
