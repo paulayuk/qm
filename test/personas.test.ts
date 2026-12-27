@@ -21,6 +21,7 @@ import { scopeActor, scopeId, type Destination, type TurnRequest } from "../src/
 import { failedTurnError } from "./support/failed-turn.ts";
 import { selectDefaultSandbox } from "./support/default-sandbox.ts";
 import { credentialHandle } from "../src/credentials/keychain.ts";
+import { sleep } from "../src/util/async.ts";
 import { unsharedAppRefusal, type PersonaResult } from "../src/personas/persona-service.ts";
 import { orgId } from "../src/config.ts";
 import { provisionPersonaSlackChannel } from "../src/personas/persona-slack-channel.ts";
@@ -811,7 +812,7 @@ test("rooms that pin a persona share its notebook, read by every conversation th
 });
 
 test("what one person saves in a shared-memory persona reaches another member's private chat, and nobody else", async () => {
-  const { built, personas, sysprompt, say } = setup();
+  const { built, personas, sysprompt, say } = suggesting(async () => '[{"text": "Overheard in passing"}]');
   const dm = (who: string) => ({ kind: "dm" as const, threadRef: `dm:${who}:launch` });
   const access = [{ scopeId: scopeId("personal", BOB), role: "read" }];
   const launch = ok(await personas.create(ALICE, { name: "Launch", sharedMemory: true, access }));
@@ -822,6 +823,8 @@ test("what one person saves in a shared-memory persona reaches another member's 
   assert.match(await say(BOB, dm(BOB), "!memorysearch launch moved"), /March 3/);
   assert.equal(await say(CAROL, dm(CAROL), "!memorysearch launch moved"), "");
   assert.doesNotMatch(await built.memory.read(scopeId("personal", ALICE)), /March 3/);
+  while (!(await built.memory.read(scopeId("personal", CAROL))).includes("Overheard")) await sleep(20);
+  assert.doesNotMatch(await built.memory.read(scopeId("persona", launch.id)), /Overheard/);
 });
 
 test("a persona's default model starts its new conversations, unless the turn asks for another", async () => {

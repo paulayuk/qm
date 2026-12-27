@@ -137,7 +137,7 @@ export function showPersonaDetail(persona: PersonaDetail, flash: Flash, push: bo
       class="bot-head-description ${persona.description ? "" : "empty"}"
       type="button"
       aria-label="Edit description"
-      ${tip("Edit in bot settings")}
+      ${tip(`Edit in ${persona.sharedMemory ? "project" : "bot"} settings`)}
       @click=${() => manage("description")}
     >
       <span dir="auto">${persona.description || "Add a description"}</span>${icon(Pencil, 13)}

@@ -3279,7 +3279,13 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         const pausing = outcome.paused;
         if (input.runId && !pausing && reply && reply.trim()) deps.turnStream.markReplyDone(input.runId);
         const turnUserSeq = partial?.userSeq ?? emittedEntries.find(isUserItem)?.seq;
-        const captures = !ephemeral && !pausing && !cancelStopped && personConversationTurn && useMemory;
+        const captures =
+          !ephemeral &&
+          !pausing &&
+          !cancelStopped &&
+          personConversationTurn &&
+          useMemory &&
+          !persona?.persona.sharedMemory;
         const onTurnEnd = captures && memoryPolicy.capture !== "off" && memoryStrategy.onTurnEnd?.bind(memoryStrategy);
         if (onTurnEnd)
           startMemoryCapture({

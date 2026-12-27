@@ -493,9 +493,10 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
 
   const differs = (): boolean => !state.name.trim() || Object.keys(unsent()).length > 0;
 
+  const noun = persona.sharedMemory ? "project" : "bot";
   const saveError = (): string => {
     const edits = unsent();
-    return state.error || ([...overtaken].some((key) => key in edits) ? "Couldn't save this bot." : "");
+    return state.error || ([...overtaken].some((key) => key in edits) ? `Couldn't save this ${noun}.` : "");
   };
 
   const save = (left?: keyof Edits): Promise<void> => {
@@ -554,7 +555,7 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
     } catch (err) {
       const unsaved = unsent();
       if (keys.some((key) => key in unsaved && turn > (landed[key]?.turn ?? 0)))
-        state.error = errMessage(err, "Couldn't save this bot.");
+        state.error = errMessage(err, `Couldn't save this ${noun}.`);
       else swallow("web-ui: bot save overtaken by a newer save", err);
     }
     state.saved = !sending.length && !state.error && !differs();
@@ -715,7 +716,7 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
                   name="instructions"
                   class="bot-inline-instructions"
                   rows="6"
-                  placeholder="Describe what this bot owns, how it works, and how it should sound…"
+                  placeholder="Describe what this ${noun} owns, how it works, and how it should sound…"
                   .value=${live(state.instructions)}
                   @input=${(e: Event) => {
                     const el = e.currentTarget as HTMLTextAreaElement;
@@ -738,7 +739,9 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
         </div>
         ${
           canSharePersona(persona.role)
-            ? html`<div class="bot-danger">${rowAction("Delete bot", Trash2, () => void deletePersona(persona))}</div>`
+            ? html`<div class="bot-danger">
+                ${rowAction(`Delete ${noun}`, Trash2, () => void deletePersona(persona))}
+              </div>`
             : nothing
         }
       </div>`,
