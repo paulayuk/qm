@@ -160,8 +160,12 @@ export async function askClaude(
         text += delta.text;
         onText(delta.text);
       }
-      if (message.error === "authentication_failed")
-        throw new Error(`Claude Code's sign-in has expired. ${SIGN_IN}`, { cause: message });
+      if (message.type === "assistant" && message.error === "authentication_failed") {
+        const reason = message.message.content.map((part) => part.text).join("\n");
+        throw new Error(`Claude's sign-in didn't work: ${reason}\n\nIf it keeps happening: ${SIGN_IN}`, {
+          cause: message,
+        });
+      }
       if (message.type === "assistant") toolCalls.push(...toolCallsIn(message.message));
       if (message.type !== "result") continue;
       if (toolCalls.length) return { text, toolCalls, plan: account.subscriptionType };
