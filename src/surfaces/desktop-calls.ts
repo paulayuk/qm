@@ -201,12 +201,18 @@ export function desktopCallFor(
 export function desktopClaudeFor(
   deps: RelayDeps,
   turn: ClientAddress & { runId?: string; clientId?: string; typedOn?: TurnRequest["typedOn"] },
+  brief: string,
 ): DesktopClaude | undefined {
   const { runId, clientId: _clientId, typedOn, ...to } = turn;
   if (!runId || !typedOn?.desktopApp) return undefined;
   return async (request, onText, signal) => {
     const callId = randomUUID();
-    const pending: PendingCall = { runId, args: request, claude: true, ...pinFor(turn) };
+    const pending: PendingCall = {
+      runId,
+      args: { ...request, system: [request.system, brief].filter(Boolean).join("\n\n") },
+      claude: true,
+      ...pinFor(turn),
+    };
     const { outcome, last } = await relayToClient(deps, {
       to,
       pendingId: idOf(to.actorId, callId),
