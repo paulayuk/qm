@@ -12,6 +12,7 @@ import { buildApp, testCore } from "./support/build-app.ts";
 import { testConfig } from "./support/test-config.ts";
 import { testDatabaseUrl } from "./support/test-database.ts";
 import { createPostgresReplayDedupe } from "../src/auth/replay-dedupe.ts";
+import { sleep } from "../src/util/async.ts";
 import { scopeId } from "../src/types.ts";
 import { browserSessionCookie, browserSessionDeps } from "./support/browser-session.ts";
 
@@ -86,6 +87,50 @@ test("another user cannot see a run's queued text, or edit, withdraw or answer i
   assert.equal(untouched?.request.text, "alice private second");
   const withdrawn = await fetch(`${coreBase}/api/runs/${queued}/withdraw`, browser("alice", { method: "POST" }));
   assert.deepEqual([withdrawn.status, ((await withdrawn.json()) as { withdrawn?: boolean }).withdrawn], [200, true]);
+});
+
+test("everyone in a shared chat sees who is waiting, but only the sender can withdraw it", async () => {
+  await seedChannels(
+    built.app,
+    [privateRoom("SHARED", "shared")],
+    ["alice", "bob"].map((m) => channelPair("SHARED", m)),
+  );
+  const threadRef = `web:alice:${crypto.randomUUID()}`;
+  const call = async (user: string, path: string, body?: object) =>
+    (await (
+      await fetch(`${coreBase}/api/${path}`, browser(user, body && { method: "POST", body: JSON.stringify(body) }))
+    ).json()) as { runId: string; queued?: object[] };
+  const send = (user: string) =>
+    call(user, "turn", { text: `from ${user}`, threadRef, scopeId: "channel:SHARED", midTurn: "queue" });
+  const { id } = await built.sessions.getOrCreateByThread(threadRef, "channel", scopeId("channel", "SHARED"));
+  await built.sessions.addParticipants([id], ["alice", "bob"]);
+  const live = await send("alice");
+  const { runId } = await send("bob");
+  const queuedFor = async (user: string) =>
+    (await call(user, `runs/active?threadRef=${encodeURIComponent(threadRef)}`)).queued;
+  await call("alice", `runs/${runId}/withdraw`, {});
+  assert.deepEqual(await queuedFor("alice"), [{ runId, text: "from bob", from: "bob" }]);
+  assert.deepEqual(await queuedFor("bob"), [{ runId, text: "from bob" }]);
+  const heard: string[][] = [];
+  built.sessionStateBus.subscribe((e) => {
+    if (e.threadRef === threadRef && e.state === "metadata") heard.push(e.participants!.toSorted());
+  });
+  await call("bob", `runs/${runId}/withdraw`, {});
+  assert.equal(await queuedFor("alice"), undefined);
+  const steered = await send("bob");
+  await call("bob", `runs/${live.runId}/signal`, {
+    kind: "steer",
+    text: "from bob",
+    threadRef,
+    scopeId: "channel:SHARED",
+    queuedRunId: steered.runId,
+  });
+  assert.equal(await queuedFor("alice"), undefined);
+  while (heard.length < 2) await sleep(5);
+  assert.deepEqual(heard, [
+    ["alice", "bob"],
+    ["alice", "bob"],
+  ]);
 });
 
 test("another user cannot inspect or control a session's swarm", async () => {

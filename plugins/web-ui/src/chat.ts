@@ -35,6 +35,7 @@ import { appTag, openInSurface, reactionChips, slackTitle, slackWireBubble } fro
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { UserMessageWithAttachments } from "@earendil-works/pi-web-ui";
 import { markdown } from "./message-markdown";
+import { friendlyPrincipal, isOpaquePersonId } from "./scope-labels";
 import { onSpeakerAvatars, speakerAvatar } from "./speaker-avatars";
 import { html, nothing, render, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -467,7 +468,10 @@ export function createChatSurface(
     if (!chatState.labelSpeakers) return undefined;
     const speaker = (message as { speaker?: string }).speaker;
     if (typeof speaker === "string" && speaker.trim()) return speaker.trim();
-    return isSideChatSurface() ? appState.me?.displayName || "You" : undefined;
+    if (isSideChatSurface()) return appState.me?.displayName || "You";
+    const { speakerId } = message as { speakerId?: string };
+    if (!speakerId || !fromSomeoneElse(message, appState.me?.user)) return undefined;
+    return isOpaquePersonId(speakerId) ? friendlyPrincipal(speakerId) : speakerId;
   }
 
   function sentByViewer(message: AgentMessage): boolean {
@@ -881,6 +885,19 @@ export function createChatSurface(
     void refreshTranscriptFromItems(agent);
   }
 
+  function refreshQueue(threadRef: string): void {
+    const agent = chatState.agent;
+    if (!agent?.state.isStreaming || threadRef !== chatState.threadRef) return;
+    void activeRunForThread(threadRef).then(
+      ({ queued }) => {
+        if (agent !== chatState.agent || threadRef !== chatState.threadRef) return;
+        ctx.composer.setQueuedRuns(threadRef, queued);
+        drawActiveChat(agent);
+      },
+      (error: unknown) => reportHandledError("web:refresh_queue", error),
+    );
+  }
+
   async function stopLiveRun(): Promise<void> {
     if (runSlot.stopGeneration === runSlot.generation) return;
     const agent = chatState.agent;
@@ -1288,7 +1305,7 @@ export function createChatSurface(
       return;
     }
     if (agent !== chatState.agent || threadRef !== chatState.threadRef || agent.state.isStreaming) return;
-    const next = ctx.composer.queuedRunsFor(threadRef).find((r) => r.runId === active.runId);
+    const next = ctx.composer.queuedRunsFor(threadRef).find((r) => r.runId === active.runId && !r.from);
     ctx.composer.setQueuedRuns(threadRef, active.queued);
     if (!active.runId || !active.run || runIsTerminal(active.run)) return drawActiveChat(agent);
     const recorded = (agent.state.messages.at(-1) as { role?: string } | undefined)?.role === "user";
@@ -4168,6 +4185,7 @@ export function createChatSurface(
     notePendingSessionOnSend,
     syncPaneState: postCurrentPaneState,
     onDelivery,
+    refreshQueue,
     applyTranscript,
     mountReadOnlyPage,
     transcriptAnchor,

@@ -2458,6 +2458,10 @@ qm-markdown .tok-in {
 }
 .queued-tag {
   flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10px;
   opacity: 0.75;
 }

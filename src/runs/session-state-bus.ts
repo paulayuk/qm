@@ -1,6 +1,7 @@
 import type { EventBus } from "../util/event-bus.ts";
 
 import type { ReplyNotice } from "../notifications/reply-notifications.ts";
+import type { SessionStore } from "../sessions/session-store.ts";
 
 type SessionState = "working" | "awaiting_approval" | "idle" | "metadata" | "ui" | "notify";
 
@@ -23,3 +24,17 @@ export interface SessionStateEvent {
 }
 
 export type SessionStateBus = EventBus<SessionStateEvent>;
+
+export async function announceMetadata(
+  deps: { sessions: Pick<SessionStore, "participantsOf">; sessionStateBus: SessionStateBus },
+  session: { id: string; threadRef: string },
+  left: readonly string[] = [],
+): Promise<void> {
+  deps.sessionStateBus.emit({
+    threadRef: session.threadRef,
+    sessionId: session.id,
+    participants: [...(await deps.sessions.participantsOf(session.id)), ...left],
+    state: "metadata",
+    at: Date.now(),
+  });
+}
