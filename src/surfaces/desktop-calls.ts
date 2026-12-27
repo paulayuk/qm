@@ -13,6 +13,7 @@ import { uiStateId, UI_STATE_MAX_BYTES, type UiStateStore } from "./ui-state.ts"
 const RESULT_MARGIN_MS = 10_000;
 const LIST_WAIT_MS = 2_000;
 const CLAUDE_SILENCE_MS = 30_000;
+const ASK_AGAIN_MS = 2_000;
 const UNNAMED_MAC = "Unnamed Mac";
 
 function noDesktop(publicWebUrl?: string): ClientToolResult {
@@ -207,20 +208,25 @@ export function desktopClaudeFor(
   return async (request, onText, signal) => {
     const callId = randomUUID();
     const pending: PendingCall = { runId, args: request, claude: true, ...pinFor(turn) };
+    const ui = { kind: "desktop" as const, callId, claude: true as const };
+    const askAgain = setInterval(() => signalClient(deps.bus, to, ui), ASK_AGAIN_MS);
     const { outcome, last } = await relayToClient(deps, {
       to,
       pendingId: idOf(to.actorId, callId),
       pending: { ...pending },
-      ui: { kind: "desktop", callId, claude: true },
+      ui,
       timeoutMs: CLAUDE_SILENCE_MS,
-      onPartial: onText,
+      onPartial: (text) => {
+        clearInterval(askAgain);
+        onText(text);
+      },
       ...(signal ? { signal } : {}),
-    });
+    }).finally(() => clearInterval(askAgain));
     if (typeof outcome === "object") {
       if (outcome.isError) throw new Error(outcome.content);
       return outcome.content;
     }
-    signalClient(deps.bus, to, { kind: "desktop", callId, claude: true, stop: true });
+    signalClient(deps.bus, to, { ...ui, stop: true });
     if (outcome === "cancelled") throw new Error("The answer was stopped.");
     throw new Error(
       last?.claimedBy

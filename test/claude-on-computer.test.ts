@@ -69,9 +69,11 @@ test("a chat message is answered by the sender's own computer, streamed, saved, 
   assert.equal(await next(() => stops.shift()), followUp);
 });
 
-test("a failure on the computer is shown once, and a browser is told to use the desktop app", async () => {
+test("a request the page missed is sent again, a failure is shown once, and a browser is told to use the desktop app", async () => {
   const failed = await send("Hello");
+  const missedWhileReconnecting = await next(() => announced.shift());
   const call = await next(() => announced.shift());
+  assert.equal(call, missedWhileReconnecting);
   await post(`desktop/calls/${call}/claim`, { desktopClientId });
   await post(`desktop/calls/${call}/result`, {
     desktopClientId,
