@@ -113,6 +113,10 @@ export interface ModelRoutes {
   companyGateway(): Promise<ModelGatewayTransportConfig | undefined>;
   servable(route: ModelRoute): ModelRoute | undefined;
   session(session: { runtime?: { modelId?: string }; providerKeys?: ProviderKeys }): Promise<ModelRoute>;
+  background(session?: {
+    runtime?: { modelId?: string };
+    providerKeys?: ProviderKeys;
+  }): Promise<ModelRoute | undefined>;
   utility(modelId?: string, personalKeys?: ProviderKeys): Promise<ModelRoute | undefined>;
   fallback(
     fromModelIds: ReadonlySet<string>,
@@ -197,8 +201,9 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
   };
   const companyUtility = async (modelId?: string) => {
     const wanted = utilityModelId(modelId);
+    const access = await companyAccess();
     for (const id of wanted === CLAUDE_CODE_MODEL_ID ? MODEL_PROVIDERS.map(auxiliaryModelForProvider) : [wanted]) {
-      const company = id && servable(await route(id, undefined, true));
+      const company = id && servable(routeWith(id, access, undefined, true));
       if (company) return company;
     }
     return undefined;
@@ -223,6 +228,12 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
     companyGateway,
     servable,
     session: (session) => route(session.runtime?.modelId ?? baseModelId(), session.providerKeys),
+    async background(session = {}) {
+      const modelId = session.runtime?.modelId ?? baseModelId();
+      return modelId === CLAUDE_CODE_MODEL_ID
+        ? utility(modelId, session.providerKeys)
+        : servable(await route(modelId, session.providerKeys));
+    },
     utility,
     async fallback(fromModelIds, providerKeys, failureCode) {
       const runtime = opts.resolveFallbackRuntime?.();

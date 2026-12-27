@@ -314,7 +314,6 @@ async function recordOneShotCall(
 export function createAgent(opts?: AgentOptions): Agent {
   const routes = opts?.routes ?? createModelRoutes();
   const baseModelId = routes.baseModelId;
-  const servable = routes.servable;
   const sessionRoute = routes.session;
   const utilityRoute = (modelId?: string) => routes.utility(modelId, currentModelRequestContext().personalKeys);
   const fallbackRoute = routes.fallback;
@@ -1089,7 +1088,7 @@ export function createAgent(opts?: AgentOptions): Agent {
     },
 
     async shouldRespond(detect: DetectInput): Promise<DetectResult> {
-      const route = servable(await sessionRoute(detect));
+      const route = await routes.background(detect);
       if (!route) return { respond: true };
       const detectSystemPrompt = buildDetectionPrompt(detect.reactionGuidance);
       const prompt = renderDetectPrompt(detect);
@@ -1122,7 +1121,7 @@ export function createAgent(opts?: AgentOptions): Agent {
           return runtime.streamSimple(summaryModel, context, options);
         });
       };
-      const primary = servable(await sessionRoute(input));
+      const primary = await routes.background(input);
       if (!primary)
         throw new Error(`no configured credential can serve ${input.runtime?.modelId ?? baseModelId()} for a summary`);
       try {

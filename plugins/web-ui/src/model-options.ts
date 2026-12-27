@@ -131,7 +131,7 @@ function runtimeFor(scopeKey?: string | null): RuntimeOptions {
   let options = derived.get(config);
   if (!options) {
     options = {
-      options: runtimeModelOptions(config.models, config.modelCatalog).filter(offeredHere),
+      options: runtimeModelOptions(config.models, config.modelCatalog),
       defaultValue: config.effective.modelId,
     };
     derived.set(config, options);
@@ -140,7 +140,11 @@ function runtimeFor(scopeKey?: string | null): RuntimeOptions {
 }
 
 export function getModelOptions(scopeKey?: string | null): ModelOption[] {
-  return runtimeFor(scopeKey).options;
+  return runtimeFor(scopeKey).options.filter(offeredHere);
+}
+
+export function modelOptionFor(value: ModelOptionValue, scopeKey?: string | null): ModelOption | undefined {
+  return runtimeFor(scopeKey).options.find((option) => option.value === value);
 }
 
 export function defaultModelValue(scopeKey?: string | null): ModelOptionValue {
@@ -148,8 +152,7 @@ export function defaultModelValue(scopeKey?: string | null): ModelOptionValue {
 }
 
 export function transcriptModel(scopeKey?: string | null): Model<Api> | undefined {
-  const { options, defaultValue } = runtimeFor(scopeKey);
-  return options.find((o) => o.value === defaultValue)?.model;
+  return modelOptionFor(defaultModelValue(scopeKey), scopeKey)?.model;
 }
 
 export { EFFORT_LEVELS, defaultEffortForModel, effortLabel, type EffortLevel } from "./runtime-capabilities.ts";

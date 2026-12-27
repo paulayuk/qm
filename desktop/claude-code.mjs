@@ -51,7 +51,14 @@ export async function askClaude({ messages, system }, cwd, abortController, onTe
     assertPlan(account);
     approved.resolve({
       type: "user",
-      message: { role: "user", content: messages.map((text) => ({ type: "text", text })) },
+      message: {
+        role: "user",
+        content: messages.map((text, i) => ({
+          type: "text",
+          text,
+          ...(i === messages.length - 1 ? { cache_control: { type: "ephemeral", ttl: "1h" } } : {}),
+        })),
+      },
       parent_tool_use_id: null,
     });
     for await (const message of turn) {
