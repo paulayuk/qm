@@ -16,6 +16,7 @@ import { swallow, swallowAs } from "../util/errors.ts";
 import { CHARS_PER_TOKEN } from "../util/tokens.ts";
 
 export const MAX_DOCUMENT_BYTES = 8_000_000;
+export const MAX_EXTRACTED_FILE_BYTES = 32_000_000;
 export const MAX_DOCUMENTS = 10;
 export const MAX_DOCUMENT_TEXT_CHARS = 200_000;
 const TEXT_EXTENSIONS = new Set(
@@ -321,7 +322,8 @@ export function documentText(document: DocumentInput, signal?: AbortSignal): Pro
       }, 10_000);
       signal?.addEventListener("abort", onAbort, { once: true });
       if (signal?.aborted) onAbort();
-      worker.once("message", (result: { text?: string; truncated?: boolean; pages?: number; error?: string }) => {
+      worker.on("message", (result: { text?: string; truncated?: boolean; pages?: number; error?: string }) => {
+        if (result.text === undefined && result.error === undefined) return;
         clearTimeout(timer);
         void worker.terminate();
         if (result.error) reject(new Error(result.error));

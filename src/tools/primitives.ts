@@ -69,7 +69,7 @@ import { createAppFiles, type AppFiles } from "./app-files.ts";
 import type { AclStore } from "../acl/acl-store.ts";
 import type { AuditLog } from "../audit/audit-log.ts";
 import type { OpenStoredFile, OutboundFile } from "../core/attachments.ts";
-import { documentFallbackText, MAX_DOCUMENT_BYTES } from "../core/documents.ts";
+import { documentFallbackText, MAX_EXTRACTED_FILE_BYTES } from "../core/documents.ts";
 import { collectBlob } from "../persistence/blob-transfer.ts";
 import { errMessage, withCleanup } from "../util/errors.ts";
 import { tracePhase } from "../../plugins/chassis/src/error-reporting.ts";
@@ -209,9 +209,9 @@ async function storedFileText(
   { stream, ...file }: NonNullable<Awaited<ReturnType<OpenStoredFile>>>,
   signal?: AbortSignal,
 ): Promise<string> {
-  if (file.sizeBytes > MAX_DOCUMENT_BYTES) {
+  if (file.sizeBytes > MAX_EXTRACTED_FILE_BYTES) {
     stream.destroy();
-    return `[${file.name} is too large to read here: ${file.sizeBytes} bytes, limit ${MAX_DOCUMENT_BYTES}]`;
+    return `[${file.name} is too large to read here: ${file.sizeBytes} bytes, limit ${MAX_EXTRACTED_FILE_BYTES}]`;
   }
   const bytes = await collectBlob(stream);
   return (
