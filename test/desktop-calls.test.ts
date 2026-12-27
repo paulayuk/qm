@@ -370,7 +370,7 @@ test("Download for Mac follows the desktop update feed to its installer", async 
     (body: unknown, status = 200) =>
     async () =>
       new Response(JSON.stringify(body), { status });
-  const installer = "https://github.com/yc-software/qm/releases/download/desktop-v0.1.7/Install-QM.dmg";
+  const installer = "https://github.com/paulayuk/qm/releases/download/desktop-v0.1.7/Install-QM.dmg";
   const sha256 = "a".repeat(64);
   assert.deepEqual(await currentInstaller(feed({ installer: { url: installer, sha256, size: 9 } })), {
     url: installer,
@@ -388,7 +388,7 @@ test("Download for Mac follows the desktop update feed to its installer", async 
 });
 
 test("every download serves the verified installer or a 503", async (t) => {
-  const installer = "https://github.com/yc-software/qm/releases/download/desktop-v0.1.8/Install-QM.dmg";
+  const installer = "https://github.com/paulayuk/qm/releases/download/desktop-v0.1.8/Install-QM.dmg";
   const bytes = Buffer.from("Install QM 0.1.8");
   const good = { url: installer, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length };
   const original = globalThis.fetch;
@@ -434,7 +434,7 @@ test("every download serves the verified installer or a 503", async (t) => {
 });
 
 test("an installer stream past its feed size is refused without reading it all", async () => {
-  const url = "https://github.com/yc-software/qm/releases/download/desktop-v0.1.7/Install-QM.dmg";
+  const url = "https://github.com/paulayuk/qm/releases/download/desktop-v0.1.7/Install-QM.dmg";
   const bytes = Buffer.from("installer");
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const once = async () => new Response(new Blob([bytes]).stream());
@@ -459,7 +459,7 @@ test("an installer stream past its feed size is refused without reading it all",
 });
 
 test("a stalled installer download gives up within the retry window", async (t) => {
-  const url = "https://github.com/yc-software/qm/releases/download/desktop-v0.1.9/Install-QM.dmg";
+  const url = "https://github.com/paulayuk/qm/releases/download/desktop-v0.1.9/Install-QM.dmg";
   const bytes = Buffer.from("installer 0.1.9");
   const exact = { url, sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length };
   const deadlines: AbortController[] = [];

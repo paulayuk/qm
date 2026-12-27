@@ -25,7 +25,7 @@ enum InstallError: LocalizedError {
 
 let appName = "QM"
 let bundleIdentifier = "com.qm.desktop"
-let defaultFeed = "https://github.com/yc-software/qm/releases/download/desktop-updates/RELEASES.json"
+let defaultFeed = "https://github.com/paulayuk/qm/releases/download/desktop-updates/RELEASES.json"
 let downloadPath = "/api/desktop/download"
 
 func run(_ tool: String, _ arguments: [String]) throws -> (status: Int32, output: Data, error: String) {
@@ -470,7 +470,7 @@ final class Installer: NSObject, NSApplicationDelegate {
     alert.addButton(withTitle: "Quit")
     alert.addButton(withTitle: "Download Manually")
     if alert.runModal() == .alertSecondButtonReturn {
-      NSWorkspace.shared.open(URL(string: "https://github.com/yc-software/qm/releases")!)
+      NSWorkspace.shared.open(URL(string: "https://github.com/paulayuk/qm/releases")!)
     }
     NSApp.terminate(nil)
   }
