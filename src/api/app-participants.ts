@@ -1,5 +1,6 @@
 import type { DirectoryMember } from "../directory/directory-store.ts";
 import { canonicalPerson, freshWebThread, ownsWebThread, samePerson } from "../directory/person.ts";
+import { announceMetadata } from "../runs/session-state-bus.ts";
 import { isWebThread } from "../sessions/session-store.ts";
 import { isSharedChat, membersChangedItem } from "../sessions/shared-chat.ts";
 import { personalScope, type Session } from "../types.ts";
@@ -40,16 +41,6 @@ export function createParticipantMethods(
       canAdd: manages,
       canRemove: manages && started(principalId),
     };
-  }
-
-  async function announce(session: Session, left: readonly string[] = []): Promise<void> {
-    deps.sessionStateBus.emit({
-      threadRef: session.threadRef,
-      sessionId: session.id,
-      participants: [...(await deps.sessions.participantsOf(session.id)), ...left],
-      state: "metadata",
-      at: Date.now(),
-    });
   }
 
   async function recordMembers(
@@ -130,7 +121,7 @@ export function createParticipantMethods(
         return null;
       });
       if (outcome) return outcome;
-      await announce(session);
+      await announceMetadata(deps, session);
       return current(session.id, principalId);
     },
 
@@ -162,7 +153,7 @@ export function createParticipantMethods(
         });
         if (member) await recordMembers(session, "removed", leaving ? member : principalId, [member]);
       });
-      await announce(session, [memberId]);
+      await announceMetadata(deps, session, [memberId]);
       return current(session.id, principalId);
     },
 

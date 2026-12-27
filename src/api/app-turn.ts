@@ -123,17 +123,6 @@ export function createTurnMethods(
   async function mayChangeQueued(run: Run, viewer: string | undefined): Promise<boolean> {
     return !viewer || (samePerson(run.request.actor.id, viewer) && (await viewerMayUseRun(run, viewer)));
   }
-  async function announceQueueChange(run: Run): Promise<void> {
-    const session = await deps.sessions.getByThread(run.sessionId);
-    if (!session) return;
-    deps.sessionStateBus?.emit({
-      threadRef: session.threadRef,
-      sessionId: session.id,
-      participants: await deps.sessions.participantsOf(session.id),
-      state: "metadata",
-      at: Date.now(),
-    });
-  }
   async function viewerSteerRequest(run: Run, viewer: string, text: string): Promise<TurnRequest> {
     const displayName = (await deps.directory.get(viewer).catch(swallowAs("signal: steer author display name", null)))
       ?.displayName;
@@ -964,18 +953,15 @@ export function createTurnMethods(
       if (!run || !(await mayChangeQueued(run, viewer))) return { edited: false, reason: "not_found" };
       if (run.request.surface !== "web" || !personalQueueInput(run)) return { edited: false, reason: "not_editable" };
       if (!text.trim() && !run.request.attachments?.length) return { edited: false, reason: "empty_text" };
-      if (!(await deps.runs.editPendingText(runId, text, expectedText)))
-        return { edited: false, reason: "changed_or_started" };
-      await announceQueueChange(run);
-      return { edited: true };
+      return (await deps.runs.editPendingText(runId, text, expectedText))
+        ? { edited: true }
+        : { edited: false, reason: "changed_or_started" };
     },
 
     async withdrawRun(runId, viewer) {
       const run = await deps.runs.get(runId);
       if (!run || !(await mayChangeQueued(run, viewer))) return { withdrawn: false, reason: "not_found" };
-      if (!(await deps.runs.withdraw(runId))) return { withdrawn: false, reason: "started" };
-      await announceQueueChange(run);
-      return { withdrawn: true };
+      return (await deps.runs.withdraw(runId)) ? { withdrawn: true } : { withdrawn: false, reason: "started" };
     },
 
     async signalRun(tenant, runId, { remark, ...signal }, viewer) {

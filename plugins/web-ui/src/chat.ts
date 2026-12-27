@@ -1305,7 +1305,7 @@ export function createChatSurface(
       return;
     }
     if (agent !== chatState.agent || threadRef !== chatState.threadRef || agent.state.isStreaming) return;
-    const next = ctx.composer.queuedRunsFor(threadRef).find((r) => r.runId === active.runId);
+    const next = ctx.composer.queuedRunsFor(threadRef).find((r) => r.runId === active.runId && !r.from);
     ctx.composer.setQueuedRuns(threadRef, active.queued);
     if (!active.runId || !active.run || runIsTerminal(active.run)) return drawActiveChat(agent);
     const recorded = (agent.state.messages.at(-1) as { role?: string } | undefined)?.role === "user";
