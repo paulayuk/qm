@@ -18,7 +18,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   }
   if (type === "user") {
     require("node:fs").writeFileSync("heard", "");
-    const heard = { message: JSON.stringify(message.content), key: process.env.ANTHROPIC_API_KEY, tools: process.argv.find((arg) => arg.startsWith("--tools=")) };
+    const heard = { message: JSON.stringify(message.content), key: process.env.ANTHROPIC_API_KEY, noFiles: process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS, tools: process.argv.find((arg) => arg.startsWith("--tools=")) };
     reply({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Hi" } } });
     reply({ type: "result", subtype: "success", is_error: false, result: JSON.stringify(heard) });
   }
@@ -46,6 +46,7 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   const heard = JSON.parse(text);
   assert.match(heard.message, /hello/);
   assert.equal(heard.key, undefined);
+  assert.equal(heard.noFiles, "1");
   assert.equal(heard.tools, "--tools=");
   assert.deepEqual(streamed, ["Hi"]);
 

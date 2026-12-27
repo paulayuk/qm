@@ -103,7 +103,7 @@ export async function askClaude(
     })(),
     options: {
       pathToClaudeCodeExecutable: "claude",
-      env: loginEnv(await terminalPath(abortController.signal)),
+      env: { ...loginEnv(await terminalPath(abortController.signal)), CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" },
       cwd,
       abortController,
       tools: [],
