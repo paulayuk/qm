@@ -810,6 +810,20 @@ test("rooms that pin a persona share its notebook, read by every conversation th
   assert.equal(tidied?.memory?.write, scopeId("persona", ada.id));
 });
 
+test("what one person saves in a shared-memory persona reaches another member's private chat, and nobody else", async () => {
+  const { built, personas, sysprompt, say } = setup();
+  const dm = (who: string) => ({ kind: "dm" as const, threadRef: `dm:${who}:launch` });
+  const access = [{ scopeId: scopeId("personal", BOB), role: "read" }];
+  const launch = ok(await personas.create(ALICE, { name: "Launch", sharedMemory: true, access }));
+  assert.equal((await personas.create(ALICE, { name: "Launch", sharedMemory: "yes" })).status, "invalid");
+  for (const who of [ALICE, BOB])
+    ok(await personas.assign(who, (await built.sessions.get((await sysprompt(who, dm(who))).sessionId))!, launch.id));
+  assert.equal(await say(ALICE, dm(ALICE), "!memoryremember The launch moved to March 3."), "remembered 1");
+  assert.match(await say(BOB, dm(BOB), "!memorysearch launch moved"), /March 3/);
+  assert.equal(await say(CAROL, dm(CAROL), "!memorysearch launch moved"), "");
+  assert.doesNotMatch(await built.memory.read(scopeId("personal", ALICE)), /March 3/);
+});
+
 test("a persona's default model starts its new conversations, unless the turn asks for another", async () => {
   const { built, personas } = setup();
   const ada = ok(await personas.create(ALICE, { name: "Ada" }));

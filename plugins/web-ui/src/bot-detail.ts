@@ -220,6 +220,7 @@ export function showPersonaDetail(persona: PersonaDetail, flash: Flash, push: bo
           ${botAvatarTpl(persona, 72, status.state)}
           <h1 class="pane-title bot-head-name" dir="auto">${persona.name}</h1>
           ${description()}
+          ${persona.sharedMemory ? html`<p class="permission-note">What anyone asks to remember here is shared with everyone who has access.</p>` : nothing}
           <div class="bot-head-status">
             ${botStatusTpl(deps.statusTextOf(status), status.state, statusTarget(status, deps.onOpenCron))}
           </div>

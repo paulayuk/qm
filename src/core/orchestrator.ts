@@ -1164,7 +1164,9 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
               }),
             }
           : {}),
-        ...(persona && (actsAsScope(actor.id, persona.scope) || (persona.pinned && allInternal && !notebookOnly))
+        ...(persona &&
+        (actsAsScope(actor.id, persona.scope) ||
+          ((persona.pinned || persona.persona.sharedMemory) && allInternal && !notebookOnly))
           ? { sharedNotebook: persona.scope }
           : {}),
         memory: deps.memory,

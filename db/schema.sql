@@ -3253,6 +3253,7 @@ CREATE TABLE public.personas (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     tenant_id uuid DEFAULT public.qm_bound_tenant() NOT NULL,
+    shared_memory boolean DEFAULT false NOT NULL,
     CONSTRAINT personas_name_check CHECK ((btrim(name) <> ''::text))
 );
 
@@ -6185,3 +6186,4 @@ INSERT INTO public.qm_schema_migrations(id, checksum) VALUES ('migrations/0071-p
 INSERT INTO public.qm_schema_migrations(id, checksum) VALUES ('migrations/0072-render-sandbox-namespace-and-e2b-deploy-bodies', '792043aecabc4962c4a3ed82fe3c4c3a41440a94bb50ac04566b2fcfc44fb7d8');
 INSERT INTO public.qm_schema_migrations(id, checksum) VALUES ('migrations/0073-drop-render-app-storage', '893c84f809e4116504a7e88fd7ad4dbd64c961c35e3843ca6f98a90ae4a945af');
 INSERT INTO public.qm_schema_migrations(id, checksum) VALUES ('migrations/0074-harness-sessions', '6502c2f0168b03f2b5563afb91fe7cb2a07fa3ebbc981c36d64a0aa13ac24388');
+INSERT INTO public.qm_schema_migrations(id, checksum) VALUES ('migrations/0075-persona-shared-memory', '15ab1960d7869e6583341de2c2a1818c419894dd6f8efdddc1778760803c9ec5');

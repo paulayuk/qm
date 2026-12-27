@@ -43,6 +43,7 @@ interface PendingGrant {
 type SlackMode = "none" | "create" | "existing";
 
 interface NewBotState {
+  project: boolean;
   brief: string;
   name: string;
   description: string;
@@ -70,6 +71,7 @@ interface NewBotState {
 }
 
 const NEW_BOT_ICON: ProjectIcon = { kind: "emoji", value: "🤖" };
+const NEW_PROJECT_ICON: ProjectIcon = { kind: "emoji", value: "📁" };
 const SUGGEST_MIN_CHARS = 12;
 const SUGGEST_DELAY_MS = 700;
 
@@ -355,6 +357,7 @@ function newBotFormTpl(
   onCreated: (created: PersonaView, flash?: string) => void,
 ): TemplateResult {
   const queueSuggest = () => {
+    if (state.project) return;
     if (state.timer) clearTimeout(state.timer);
     state.timer = setTimeout(() => void suggestBot(state, redraw), SUGGEST_DELAY_MS);
   };
@@ -369,7 +372,7 @@ function newBotFormTpl(
       state.saving = false;
       redraw();
     };
-    if (!state.name.trim() && state.brief.trim().length >= SUGGEST_MIN_CHARS) {
+    if (!state.project && !state.name.trim() && state.brief.trim().length >= SUGGEST_MIN_CHARS) {
       if (state.timer) clearTimeout(state.timer);
       await suggestBot(state, redraw);
     }
@@ -380,6 +383,7 @@ function newBotFormTpl(
       description: state.description.trim(),
       instructions: state.brief,
       ...(state.icon ? { icon: state.icon } : {}),
+      ...(state.project ? { sharedMemory: true } : {}),
     };
     const accessEntries: Array<{ scopeId: string; role: PersonaRole; pinned?: boolean }> = state.grants.map(
       ({ scopeId, role }) => ({ scopeId, role }),
@@ -418,7 +422,7 @@ function newBotFormTpl(
       closeFormMenus();
       onCreated(saved.persona, flash);
     } catch (err) {
-      state.error = errMessage(err, "Couldn't save this bot.");
+      state.error = errMessage(err, state.project ? "Couldn't save this project." : "Couldn't save this bot.");
       state.saving = false;
       redraw();
     }
@@ -438,12 +442,15 @@ function newBotFormTpl(
     <form class="resource-form persona-form new-bot-form" @submit=${submit}>
       <label
         ><span class="new-bot-label-line"
-          >Give your new bot a job <span class="hint">(optional — leave blank for a shared space)</span></span
+          >${state.project ? "Instructions for every chat" : "Give your new bot a job"}
+          <span class="hint"
+            >${state.project ? "(optional)" : "(optional — leave blank for a shared space)"}</span
+          ></span
         >
         <textarea
           name="instructions"
           rows="5"
-          placeholder="Every morning, check last night's CI runs and tell me which failures are new."
+          placeholder=${state.project ? "We are launching in March. Keep answers short." : "Every morning, check last night's CI runs and tell me which failures are new."}
           .value=${state.brief}
           @input=${(e: Event) => {
             state.brief = (e.currentTarget as HTMLTextAreaElement).value;
@@ -451,7 +458,7 @@ function newBotFormTpl(
           }}
           @blur=${() => {
             if (state.timer) clearTimeout(state.timer);
-            void suggestBot(state, redraw);
+            if (!state.project) void suggestBot(state, redraw);
           }}
         ></textarea>
       </label>
@@ -490,12 +497,14 @@ function newBotFormTpl(
           }}
         />
       </label>
-      ${accessSectionTpl(state, search, redraw)} ${slackSectionTpl(state, channels, redraw)}
+      ${accessSectionTpl(state, search, redraw)}
+      ${state.project ? html`<p class="permission-note">What anyone here asks to remember is shared with everyone who has access. Chats stay private to the people in them.</p>` : nothing}
+      ${slackSectionTpl(state, channels, redraw)}
       <div class="new-bot-hint" aria-live="polite">${state.suggesting ? "Suggesting…" : ""}</div>
       <div class="form-error" role="alert">${state.error}</div>
       <div class="actions">
         <button class="btn primary" type="submit" ?disabled=${state.saving}>
-          ${state.saving ? "Saving…" : "Create bot"}
+          ${state.saving ? "Saving…" : `Create ${state.project ? "project" : "bot"}`}
         </button>
       </div>
     </form>
@@ -504,17 +513,19 @@ function newBotFormTpl(
 
 export function showNewPersonaForm(
   host: HTMLElement | null,
-  deps: { onBack: () => void; onCreated: (created: PersonaView, flash?: string) => void },
+  deps: { project: boolean; onBack: () => void; onCreated: (created: PersonaView, flash?: string) => void },
 ): void {
   if (!host) return;
   stopWatchingBots();
   resetContextModel();
   resetPersonaSlack();
+  const { project } = deps;
   const state: NewBotState = {
+    project,
     brief: "",
     name: "",
     description: "",
-    icon: null,
+    icon: project ? NEW_PROJECT_ICON : null,
     grants: [],
     teams: [],
     accessQuery: "",
@@ -574,7 +585,7 @@ export function showNewPersonaForm(
           cleanup();
           deps.onBack();
         })}
-        <h1 class="pane-title">New bot</h1>
+        <h1 class="pane-title">${project ? "New project" : "New bot"}</h1>
         <div class="bot-manage-grid">
           <div class="bot-manage-col">
             ${newBotFormTpl(state, search, channels, draw, (created, flash) => {
@@ -589,7 +600,7 @@ export function showNewPersonaForm(
     );
   };
   draw();
-  host.querySelector<HTMLTextAreaElement>('textarea[name="instructions"]')?.focus();
+  host.querySelector<HTMLElement>(project ? 'input[name="name"]' : 'textarea[name="instructions"]')?.focus();
   void teamDir
     .load()
     .catch(swallowAs("new bot: teams", [] as TeamMatch[]))
