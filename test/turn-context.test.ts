@@ -148,6 +148,10 @@ test("one context recalls capped, source-labelled memory and shares authority wi
   );
   assert.equal(await context.readMemory(personalScope("other")), null);
   assert.equal(await context.searchMemory("SHARED_FACT", 20, personalScope("other")), null);
+  const project = await resolveTurnContext({ ...input, sharedNotebook: "persona:launch" });
+  await project.recallMemory("LAST_FACT");
+  assert.equal(project.shownRoomSources.size, 0, "a project chat brings in no other room");
+  assert.equal(await project.readMemory("channel:eng"), null);
   assert.match(
     (await context.searchMemory("LAST"))!.hits.join(),
     /^\[channel:eng\] #\d+ \(\d{4}-\d\d-\d\d\) LAST_FACT$/,
