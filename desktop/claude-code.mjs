@@ -8,6 +8,7 @@ import { loginEnv, runShell } from "./shell.mjs";
 const PERMISSION_SECONDS = 86_400;
 const PATH_MARK = "qm-path:";
 const TOOL_PREFIX = "mcp__qm__";
+const SIGN_IN = "Run claude in your terminal, type /login and choose your Claude plan.";
 const FOLDER_TOOLS = ["Read", "Glob", "Grep", "Edit", "Write"];
 
 function handOver(tools) {
@@ -91,8 +92,8 @@ function assertPlan({ subscriptionType, apiKeySource }) {
   if (subscriptionType) return;
   throw new Error(
     apiKeySource
-      ? "Claude Code is signed in with an API key, which is billed per use. Run claude in your terminal, type /login and choose your Claude plan."
-      : "Claude Code isn't signed in to a Claude plan. Run claude in your terminal, type /login and choose your Claude plan.",
+      ? `Claude Code is signed in with an API key, which is billed per use. ${SIGN_IN}`
+      : `Claude Code isn't signed in to a Claude plan. ${SIGN_IN}`,
   );
 }
 
@@ -156,6 +157,8 @@ export async function askClaude(
         text += delta.text;
         onText(delta.text);
       }
+      if (message.error === "authentication_failed")
+        throw new Error(`Claude Code's sign-in has expired. ${SIGN_IN}`, { cause: message });
       if (message.type === "assistant") toolCalls.push(...toolCallsIn(message.message));
       if (message.type !== "result") continue;
       if (toolCalls.length) return { text, toolCalls, plan: account.subscriptionType };
