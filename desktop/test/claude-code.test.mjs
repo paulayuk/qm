@@ -16,8 +16,10 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     reply({ type: "assistant", message: { content } });
     return reply({ type: "result", subtype: "error_during_execution", is_error: true });
   }
-  if (type === "user" && JSON.stringify(message).includes("expired"))
-    return reply({ type: "assistant", error: "authentication_failed", message: { content: [] } });
+  if (type === "user" && JSON.stringify(message).includes("expired")) {
+    reply({ type: "system", subtype: "api_retry", error: "authentication_failed" });
+    return reply({ type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: "Login expired" }] } });
+  }
   if (type === "user") {
     require("node:fs").writeFileSync("heard", "");
     const heard = { message: JSON.stringify(message.content), key: process.env.ANTHROPIC_API_KEY, noFiles: process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS, tools: process.argv.find((arg) => arg.startsWith("--tools=")) };
@@ -59,7 +61,7 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   const { toolCalls } = await ask({ messages: ["remember"], tools });
   assert.deepEqual(toolCalls, [{ id: "t1", name: "memory", arguments: { action: "read" } }]);
 
-  await assert.rejects(ask({ messages: ["expired"] }), /sign-in has expired.*\/login/);
+  await assert.rejects(ask({ messages: ["expired"] }), /Login expired.*\/login/s);
 
   await rm(path.join(home, "heard"));
   await signIn({ apiKeySource: "/login managed key" });
