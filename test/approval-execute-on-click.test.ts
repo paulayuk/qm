@@ -111,6 +111,37 @@ test("an approved call whose tool is missing records an error result instead of 
   assert.match(String(result.text), /not available on this turn/);
 });
 
+test("an approved call still runs when the person's own Claude, which is offered fewer tools, takes the turn", async () => {
+  const agent = createAgent({ routes: createModelRoutes({ modelId: "claude-code" }) });
+  const written: string[] = [];
+  let heard = "";
+  await agent.runTurn(
+    turnInput("approved-own-claude", [], {
+      tools: {
+        async write(path: string) {
+          written.push(path);
+          return { ok: true };
+        },
+      } as unknown as ToolContext,
+      askClaude: async ({ messages, tools }) => {
+        heard = JSON.stringify([messages, tools.map(({ name }) => name)]);
+        return { text: "done", toolCalls: [] };
+      },
+      approvedToolCalls: [
+        {
+          callId: "approved_req7_ef56",
+          requestId: "req7",
+          tool: "files",
+          input: { action: "write", path: "a.md", data: "x" },
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(written, ["a.md"]);
+  assert.match(heard, /approved_req7_ef56/);
+  assert.doesNotMatch(heard, /execute/);
+});
+
 test("an approved call whose call id is already recorded does not run again", async (t) => {
   const agent = createAgent({ routes: createModelRoutes({ apiKey: "sk-test" }) });
   const sink: Sink = [];

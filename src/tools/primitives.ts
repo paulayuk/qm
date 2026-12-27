@@ -203,7 +203,7 @@ type OpenOwnedFile = (
   ...args: Parameters<OpenStoredFile>
 ) => Promise<(NonNullable<Awaited<ReturnType<OpenStoredFile>>> & { ownerScopeId: ScopeId }) | null>;
 
-const STORED_FILE_DIR = "files/";
+const STORED_FILE_DIR = "shared/files/";
 
 async function storedFileText(
   { stream, ...file }: NonNullable<Awaited<ReturnType<OpenStoredFile>>>,
@@ -221,6 +221,7 @@ interface ReadResult {
   content: string | null;
   sourceScopeId: ScopeId | null;
   shared?: true;
+  paged?: true;
   outsideWorkspace?: true;
   error?: string;
   errorCode?: SharedFileErrorCode;
@@ -1098,6 +1099,16 @@ export function createToolContext(deps: ToolContextDeps): ToolContext {
         const names = [...new Set(live.map((handle) => handle.handlePath))].sort();
         return { content: names.length ? names.join("\n") : "[no files are shared with you]", sourceScopeId: null };
       }
+      if (path.startsWith(STORED_FILE_DIR)) {
+        const stored = await withAbort(async () => deps.openStored?.(path.split("/")[2]!), signal);
+        if (!stored) return { content: null, sourceScopeId: null };
+        return {
+          content: await storedFileText(stored, signal),
+          sourceScopeId: stored.ownerScopeId,
+          shared: true,
+          paged: true,
+        };
+      }
       const sharedFile = deps.context
         ? await withAbort(() => deps.context!.readFile(path), signal)
         : await withAbort(() => readContextFile(path, deps.grantedHandles, deps.files), signal);
@@ -1114,11 +1125,6 @@ export function createToolContext(deps: ToolContextDeps): ToolContext {
           shared: true,
         };
       }
-      const stored = path.startsWith(STORED_FILE_DIR)
-        ? await withAbort(async () => deps.openStored?.(path.split("/")[1]!), signal)
-        : undefined;
-      if (stored)
-        return { content: await storedFileText(stored, signal), sourceScopeId: stored.ownerScopeId, shared: true };
       if (path.startsWith("shared/open-")) return { content: null, sourceScopeId: null };
       const parkedKey = parkedOutputKey(path);
       if (parkedKey && deps.toolOutput && deps.sessionId) {

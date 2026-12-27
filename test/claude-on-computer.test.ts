@@ -123,7 +123,10 @@ test("Claude on the computer saves memory and files that a later chat finds, and
     "alice",
     "Remember the launch and write it down",
     { name: "memory", arguments: { action: "add", facts: [{ text: "The launch is on 9 March." }] } },
-    { name: "attach", arguments: { files: [{ name: "launch.md", text: "Launch at noon." }] } },
+    {
+      name: "attach",
+      arguments: { files: [{ name: "launch.md", text: `Launch at noon.${" ".repeat(20_000)}Bring cake.` }] },
+    },
   );
   assert.deepEqual(saved.heard[0].tools.map(({ name }: { name: string }) => name).sort(), [
     "attach",
@@ -133,12 +136,13 @@ test("Claude on the computer saves memory and files that a later chat finds, and
   ]);
   const [file] = saved.result.attachments!;
   assert.equal(file!.name, "launch.md");
-  const readFile = { name: "files", arguments: { action: "read", path: `files/${file!.artifactId}/launch.md` } };
+  const readFile = { name: "files", arguments: { action: "read", path: `shared/files/${file!.artifactId}/launch.md` } };
   const found = await ask(
     "alice",
     "When is it?",
     { name: "memory", arguments: { action: "search", query: "launch" } },
     readFile,
+    { ...readFile, arguments: { ...readFile.arguments, offset: 16_000 } },
     { name: "files", arguments: { action: "write", path: "notes.md", content: "x" } },
     { name: "execute", arguments: { command: "ls" } },
   );
@@ -146,9 +150,10 @@ test("Claude on the computer saves memory and files that a later chat finds, and
     heard.slice(1).map(({ messages }) => JSON.parse(messages.at(-1)).text as string);
   const answers = outputs(found);
   assert.match(answers[0]!, /9 March/);
-  assert.match(answers[1]!, /Launch at noon\./);
-  assert.match(answers[2]!, /expected "read"/);
-  assert.match(answers[3]!, /not found/);
+  assert.match(answers[1]!, /Launch at noon\..*read on with offset/s);
+  assert.match(answers[2]!, /^[^L]*Bring cake\.$/);
+  assert.match(answers[3]!, /expected "read"/);
+  assert.match(answers[4]!, /not found/);
   assert.equal(found.result.reply, "Done.");
   assert.match(outputs(await ask("bob", "Open it", readFile))[0]!, /not found|no such/i);
 });

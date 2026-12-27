@@ -3,9 +3,13 @@ import { Type } from "typebox";
 import type { PublishInput, PublishAudienceDescriptor } from "../../tools/primitives.ts";
 import { errMessage } from "../../util/errors.ts";
 import { LIVE_EDIT_PUBLISH_DELAY_MS, type LiveEditSaved } from "../../deploy/live-edits.ts";
+import { inlineChars, inlineTokensOf } from "../../sessions/tool-output.ts";
 import { isObj } from "../../util/objects.ts";
+import { headSlice } from "../../util/text.ts";
 import { text, outsideWorkspace, sandboxSelector, type ToolKit } from "./kit.ts";
 import { canonicalScopeId } from "../../types.ts";
+
+const PAGE_NOTE_CHARS = 200;
 
 function describePublishAudience(a: PublishAudienceDescriptor | undefined): string {
   if (!a) return "Owned by you.";
@@ -236,13 +240,23 @@ export function workspaceTools(kit: ToolKit) {
     },
   });
 
+  const page = async (content: string, offset: number): Promise<string> => {
+    const budget = inlineChars(await inlineTokensOf(ref.current?.toolOutput)) - PAGE_NOTE_CHARS;
+    const shown = headSlice(content.slice(offset), budget);
+    const end = offset + shown.length;
+    return end < content.length
+      ? `${shown}\n[characters ${offset}-${end} of ${content.length}; read on with offset ${end}]`
+      : shown;
+  };
+
   const read = defineTool({
     name: "read",
     label: "read",
     description:
-      "Read a workspace or shared file; `shared/` lists the files shared with you, and `files/<Files ID>/<name>` is a file sent in this conversation.",
+      "Read a workspace or shared file; `shared/` lists the files shared with you, and `shared/files/<Files ID>/<name>` is a file sent in this conversation, shown a page at a time.",
     parameters: Type.Object({
       path: Type.String({ description: "Workspace-relative path." }),
+      offset: Type.Optional(Type.Integer({ minimum: 0, description: "Where the next page of a long file starts." })),
       sandbox_id: sandboxSelector("Sandbox; omit for the default."),
     }),
     async execute(callId, params) {
@@ -260,11 +274,13 @@ export function workspaceTools(kit: ToolKit) {
         content,
         sourceScopeId,
         shared,
+        paged,
         outsideWorkspace: outside,
         error,
         errorCode,
       } = await tc.read(params.path, signal, params.sandbox_id);
       signal?.throwIfAborted();
+      const shown = paged && content !== null ? await page(content, params.offset ?? 0) : content;
       return recordResult(
         callId,
         {
@@ -275,7 +291,7 @@ export function workspaceTools(kit: ToolKit) {
           ...(content !== null ? { bytes: content.length, sourceScopeId } : {}),
           ...(errorCode ? { errorCode } : {}),
         },
-        text(content ?? error ?? (outside ? outsideWorkspace(params.path) : `[no such file: ${params.path}]`)),
+        text(shown ?? error ?? (outside ? outsideWorkspace(params.path) : `[no such file: ${params.path}]`)),
         content === null,
         sourceScopeId,
         errorCode !== undefined,
