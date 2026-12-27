@@ -125,7 +125,7 @@ test("Claude on the computer saves memory and files that a later chat finds, and
     { name: "memory", arguments: { action: "add", facts: [{ text: "The launch is on 9 March." }] } },
     {
       name: "attach",
-      arguments: { files: [{ name: "launch.md", text: `Launch at noon.${" ".repeat(20_000)}Bring cake.` }] },
+      arguments: { files: [{ name: "launch.md", text: `Launch at noon.${" ".repeat(210_000)}Bring cake.` }] },
     },
   );
   assert.deepEqual(saved.heard[0].tools.map(({ name }: { name: string }) => name).sort(), [
@@ -142,7 +142,7 @@ test("Claude on the computer saves memory and files that a later chat finds, and
     "When is it?",
     { name: "memory", arguments: { action: "search", query: "launch" } },
     readFile,
-    { ...readFile, arguments: { ...readFile.arguments, offset: 16_000 } },
+    { ...readFile, arguments: { ...readFile.arguments, offset: 209_000 } },
     { name: "files", arguments: { action: "write", path: "notes.md", content: "x" } },
     { name: "execute", arguments: { command: "ls" } },
   );

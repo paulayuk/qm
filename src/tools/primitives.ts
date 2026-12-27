@@ -213,8 +213,11 @@ async function storedFileText(
     stream.destroy();
     return `[${file.name} is too large to read here: ${file.sizeBytes} bytes, limit ${MAX_DOCUMENT_BYTES}]`;
   }
-  const dataBase64 = (await collectBlob(stream)).toString("base64");
-  return documentFallbackText({ name: file.name, mimeType: file.mimetype, dataBase64 }, signal);
+  const bytes = await collectBlob(stream);
+  return (
+    tryDecodeUtf8(bytes) ??
+    documentFallbackText({ name: file.name, mimeType: file.mimetype, dataBase64: bytes.toString("base64") }, signal)
+  );
 }
 
 interface ReadResult {
