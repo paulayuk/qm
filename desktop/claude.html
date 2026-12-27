@@ -13,6 +13,15 @@
     <main>
       <h1>Claude on this computer</h1>
       <p class="hint">Send a message to the Claude Code installed here. It uses your own Claude plan.</p>
+      <h2>Folders Claude can use</h2>
+      <p class="hint">
+        Claude can read everything in these folders and asks before it changes a file. What it reads can appear in its
+        answer, which everyone in the chat sees, so leave out folders with passwords or private files.
+      </p>
+      <ul id="folders" aria-label="Folders Claude can use"></ul>
+      <button id="add-folder" type="button">Add a folder…</button>
+      <p id="folder-error" class="error" role="alert"></p>
+      <h2>Try it</h2>
       <form>
         <label for="prompt">Message</label>
         <textarea id="prompt" rows="3" required autofocus></textarea>

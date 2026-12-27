@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { mock, test } from "node:test";
-import { askClaude } from "../claude-code.mjs";
+import { askClaude, folderGate } from "../claude-code.mjs";
 
 const standIn = (account) => `#!${process.execPath}
 const reply = (message) => console.log(JSON.stringify(message));
@@ -14,7 +14,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (type === "user" && JSON.stringify(message).includes("remember")) {
     const content = [{ type: "tool_use", id: "t1", name: "mcp__qm__memory", input: { action: "read" } }];
     reply({ type: "assistant", message: { content } });
-    return reply({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" } } });
+    return reply({ type: "result", subtype: "error_during_execution", is_error: true });
   }
   if (type === "user") {
     require("node:fs").writeFileSync("heard", "");
@@ -31,7 +31,9 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   process.env.ANTHROPIC_API_KEY = "billed-key";
   const streamed = [];
   const ask = (request = { messages: ["hello"] }) =>
-    askClaude({ system: "house rules", ...request }, home, new AbortController(), (text) => streamed.push(text));
+    askClaude({ system: "house rules", ...request }, { cwd: home, folders: [] }, new AbortController(), (text) =>
+      streamed.push(text),
+    );
   const bin = path.join(home, "bin");
   await mkdir(bin);
   await writeFile(path.join(home, ".bashrc"), `echo welcome\nexport PATH="${bin}"\n`);
@@ -57,4 +59,27 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   await signIn({ tokenSource: "none" });
   await assert.rejects(ask(), /isn't signed in/);
   await assert.rejects(access(path.join(home, "heard")), { code: "ENOENT" });
+});
+
+test("Claude reaches only the chosen folders, not through links, and asks before a change", async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "qm-folders-")));
+  t.after(() => rm(root, { recursive: true }));
+  const [chosen, other] = [path.join(root, "chosen"), path.join(root, "chosen-not")];
+  await Promise.all([mkdir(chosen), mkdir(other)]);
+  await Promise.all([writeFile(path.join(other, "key"), "secret"), symlink(other, path.join(chosen, "link"))]);
+  const asked = [];
+  const gate = folderGate([chosen], async (file) => asked.push(file) > 1);
+  const decide = async (tool_name, tool_input) =>
+    (await gate({ tool_name, tool_input })).hookSpecificOutput.permissionDecision;
+  const file = path.join(chosen, "new", "notes.md");
+  assert.equal(await decide("Read", { file_path: file }), "allow");
+  assert.equal(await decide("Grep", { pattern: "launch" }), "allow");
+  for (const file_path of [path.join(other, "key"), "../chosen-not/key", path.join(chosen, "link", "key"), root])
+    for (const tool of ["Read", "Write"]) assert.equal(await decide(tool, { file_path, content: "" }), "deny");
+  for (const pattern of [`${other}/*`, "../*", "~/*"]) assert.equal(await decide("Glob", { pattern }), "deny");
+  assert.equal(await decide("Bash", { command: "ls" }), "deny");
+  assert.deepEqual(asked, []);
+  assert.equal(await decide("Write", { file_path: file, content: "" }), "deny");
+  assert.equal(await decide("Write", { file_path: file, content: "" }), "allow");
+  assert.deepEqual(asked, [file, file]);
 });

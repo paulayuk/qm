@@ -1,7 +1,35 @@
 const form = document.querySelector("form");
-const button = document.querySelector("button");
+const button = form.querySelector("button");
 const status = document.getElementById("status");
 const answer = document.getElementById("answer");
+
+const folderList = document.getElementById("folders");
+const folderError = document.getElementById("folder-error");
+
+function showFolders({ folders, error = "" }) {
+  folderError.textContent = error;
+  if (!folders) return;
+  folderList.replaceChildren(
+    ...folders.map((folder) => {
+      const row = document.createElement("li");
+      const name = document.createElement("span");
+      const remove = document.createElement("button");
+      name.textContent = folder;
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.ariaLabel = `Remove ${folder}`;
+      remove.addEventListener("click", async () => showFolders(await window.claude.removeFolder(folder)));
+      row.append(name, remove);
+      return row;
+    }),
+  );
+  if (!folders.length) folderList.textContent = "None yet, so Claude can't open any files here.";
+}
+
+document
+  .getElementById("add-folder")
+  .addEventListener("click", async () => showFolders(await window.claude.addFolder()));
+void window.claude.folders().then((folders) => showFolders({ folders }));
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
