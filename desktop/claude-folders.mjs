@@ -20,14 +20,14 @@ export async function addClaudeFolder(window) {
   const folder = await realpath(filePaths[0]);
   const [home, data] = await Promise.all([realpath(os.homedir()), realpath(app.getPath("userData"))]);
   const [top] = path.relative(home, folder).split(path.sep);
+  if (top !== ".." && (top === "Library" || top.startsWith(".")))
+    throw new Error("Choose another folder. That one can hold passwords and logins.");
   if (
     home.startsWith(path.join(folder, path.sep)) ||
     !top ||
     `${data}${path.sep}`.startsWith(path.join(folder, path.sep))
   )
     throw new Error("Choose a folder inside your home folder, not all of it. It holds your passwords and logins.");
-  if (top !== ".." && (top === "Library" || top.startsWith(".")))
-    throw new Error("Choose another folder. That one can hold passwords and logins.");
   return folders.includes(folder) ? folders : saveList(FOLDERS, [...folders, folder]);
 }
 
