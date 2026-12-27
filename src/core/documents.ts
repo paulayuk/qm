@@ -307,7 +307,11 @@ export function documentText(document: DocumentInput, signal?: AbortSignal): Pro
       throw new Error("this file format requires a provider with native file input support");
     return new Promise<ExtractedDocumentText>((resolve, reject) => {
       const worker = new Worker(new URL("./document-text-worker.ts", import.meta.url), {
-        workerData: { dataBase64: document.dataBase64, maxChars: MAX_DOCUMENT_TEXT_CHARS },
+        workerData: {
+          dataBase64: document.dataBase64,
+          maxChars: MAX_DOCUMENT_TEXT_CHARS,
+          maxBytes: MAX_EXTRACTED_FILE_BYTES,
+        },
         execArgv: [],
         resourceLimits: { maxOldGenerationSizeMb: 192 },
       });
