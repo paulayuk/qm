@@ -321,7 +321,8 @@ export function documentText(document: DocumentInput, signal?: AbortSignal): Pro
       }, 10_000);
       signal?.addEventListener("abort", onAbort, { once: true });
       if (signal?.aborted) onAbort();
-      worker.once("message", (result: { text?: string; truncated?: boolean; pages?: number; error?: string }) => {
+      worker.on("message", (result: { text?: string; truncated?: boolean; pages?: number; error?: string }) => {
+        if (result.text === undefined && result.error === undefined) return;
         clearTimeout(timer);
         void worker.terminate();
         if (result.error) reject(new Error(result.error));
