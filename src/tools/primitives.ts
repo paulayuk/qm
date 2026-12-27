@@ -68,7 +68,9 @@ import type { LiveEditSaved } from "../deploy/live-edits.ts";
 import { createAppFiles, type AppFiles } from "./app-files.ts";
 import type { AclStore } from "../acl/acl-store.ts";
 import type { AuditLog } from "../audit/audit-log.ts";
-import type { OutboundFile } from "../core/attachments.ts";
+import type { OpenStoredFile, OutboundFile } from "../core/attachments.ts";
+import { documentFallbackText, MAX_DOCUMENT_BYTES } from "../core/documents.ts";
+import { collectBlob } from "../persistence/blob-transfer.ts";
 import { errMessage, withCleanup } from "../util/errors.ts";
 import { tracePhase } from "../../plugins/chassis/src/error-reporting.ts";
 import { quotedData, trimTrailingSlashes, tryDecodeUtf8 } from "../util/text.ts";
@@ -195,6 +197,24 @@ export class CommandDenied extends Error {
     super(`command denied (${reason}): ${command}`);
     this.name = "CommandDenied";
   }
+}
+
+type OpenOwnedFile = (
+  ...args: Parameters<OpenStoredFile>
+) => Promise<(NonNullable<Awaited<ReturnType<OpenStoredFile>>> & { ownerScopeId: ScopeId }) | null>;
+
+const STORED_FILE_DIR = "files/";
+
+async function storedFileText(
+  { stream, ...file }: NonNullable<Awaited<ReturnType<OpenStoredFile>>>,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (file.sizeBytes > MAX_DOCUMENT_BYTES) {
+    stream.destroy();
+    return `[${file.name} is too large to read here: ${file.sizeBytes} bytes, limit ${MAX_DOCUMENT_BYTES}]`;
+  }
+  const dataBase64 = (await collectBlob(stream)).toString("base64");
+  return documentFallbackText({ name: file.name, mimeType: file.mimetype, dataBase64 }, signal);
 }
 
 interface ReadResult {
@@ -571,6 +591,7 @@ export interface ToolContextDeps {
   editingApp?: string;
   acl: AclStore;
   files?: FileArtifactStore;
+  openStored?: OpenOwnedFile;
   auditLog?: AuditLog;
   createdBy: string;
   botActor?: boolean;
@@ -1093,6 +1114,11 @@ export function createToolContext(deps: ToolContextDeps): ToolContext {
           shared: true,
         };
       }
+      const stored = path.startsWith(STORED_FILE_DIR)
+        ? await withAbort(async () => deps.openStored?.(path.split("/")[1]!), signal)
+        : undefined;
+      if (stored)
+        return { content: await storedFileText(stored, signal), sourceScopeId: stored.ownerScopeId, shared: true };
       if (path.startsWith("shared/open-")) return { content: null, sourceScopeId: null };
       const parkedKey = parkedOutputKey(path);
       if (parkedKey && deps.toolOutput && deps.sessionId) {

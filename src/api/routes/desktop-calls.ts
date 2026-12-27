@@ -16,7 +16,13 @@ const claimSchema = z.object({
   name: z.string().optional().transform(cleanDisplayName),
 });
 const partialSchema = claimSchema.pick({ desktopClientId: true }).extend({ text: z.string() });
-const resultSchema = claimSchema.extend({ result: clientResultSchema.shape.result });
+const resultSchema = claimSchema.extend({
+  result: clientResultSchema.shape.result.extend({
+    toolCalls: z
+      .array(z.object({ id: z.string().min(1), name: z.string().min(1), arguments: z.record(z.string(), z.unknown()) }))
+      .optional(),
+  }),
+});
 
 async function claim(ctx: ApiCtx): Promise<void> {
   const user = ctx.actor?.p;

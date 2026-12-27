@@ -1,7 +1,26 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { loginEnv, runShell } from "./shell.mjs";
 
 const PATH_MARK = "qm-path:";
+const TOOL_PREFIX = "mcp__qm__";
+
+function handOver(tools) {
+  const instance = new McpServer({ name: "qm", version: "1.0.0" }, { capabilities: { tools: {} } });
+  instance.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
+  instance.server.setRequestHandler(CallToolRequestSchema, () => new Promise(() => {}));
+  return {
+    mcpServers: { qm: { type: "sdk", name: "qm", instance, alwaysLoad: true } },
+    maxTurns: 1,
+    allowedTools: tools.map(({ name }) => `${TOOL_PREFIX}${name}`),
+  };
+}
+
+const toolCallsIn = ({ content }) =>
+  content
+    .filter(({ type, name }) => type === "tool_use" && name.startsWith(TOOL_PREFIX))
+    .map(({ id, name, input }) => ({ id, name: name.slice(TOOL_PREFIX.length), arguments: input }));
 
 async function terminalPath(signal) {
   signal.throwIfAborted();
@@ -27,7 +46,7 @@ function assertPlan({ subscriptionType, apiKeySource }) {
   );
 }
 
-export async function askClaude({ messages, system }, cwd, abortController, onText) {
+export async function askClaude({ messages, system, tools = [] }, cwd, abortController, onText) {
   const approved = Promise.withResolvers();
   const turn = query({
     prompt: (async function* () {
@@ -44,6 +63,7 @@ export async function askClaude({ messages, system }, cwd, abortController, onTe
       persistSession: false,
       ...(system ? { systemPrompt: system } : {}),
       ...(onText ? { includePartialMessages: true } : {}),
+      ...(tools.length ? handOver(tools) : {}),
     },
   });
   try {
@@ -61,9 +81,17 @@ export async function askClaude({ messages, system }, cwd, abortController, onTe
       },
       parent_tool_use_id: null,
     });
+    let text = "";
+    const toolCalls = [];
     for await (const message of turn) {
-      if (message.type === "stream_event" && message.event.delta?.type === "text_delta")
-        onText(message.event.delta.text);
+      const delta = message.type === "stream_event" ? message.event.delta : undefined;
+      if (delta?.type === "text_delta") {
+        text += delta.text;
+        onText(delta.text);
+      }
+      if (message.type === "assistant") toolCalls.push(...toolCallsIn(message.message));
+      if (delta?.stop_reason === "tool_use" && toolCalls.length)
+        return { text, toolCalls, plan: account.subscriptionType };
       if (message.type !== "result") continue;
       if (message.is_error)
         throw new Error(message.result || message.errors?.join("\n") || message.subtype, { cause: message });

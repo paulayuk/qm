@@ -11,6 +11,11 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const { type, request, request_id, message } = JSON.parse(line);
   if (type === "control_request")
     reply({ type: "control_response", response: { subtype: "success", request_id, response: { account: ${JSON.stringify(account)} } } });
+  if (type === "user" && JSON.stringify(message).includes("remember")) {
+    const content = [{ type: "tool_use", id: "t1", name: "mcp__qm__memory", input: { action: "read" } }];
+    reply({ type: "assistant", message: { content } });
+    return reply({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" } } });
+  }
   if (type === "user") {
     require("node:fs").writeFileSync("heard", "");
     const heard = { message: JSON.stringify(message.content), key: process.env.ANTHROPIC_API_KEY, tools: process.argv.find((arg) => arg.startsWith("--tools=")) };
@@ -25,10 +30,8 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   mock.method(os, "userInfo", () => ({ shell: "/bin/bash", homedir: home, username: "person" }));
   process.env.ANTHROPIC_API_KEY = "billed-key";
   const streamed = [];
-  const ask = () =>
-    askClaude({ messages: ["hello"], system: "house rules" }, home, new AbortController(), (text) =>
-      streamed.push(text),
-    );
+  const ask = (request = { messages: ["hello"] }) =>
+    askClaude({ system: "house rules", ...request }, home, new AbortController(), (text) => streamed.push(text));
   const bin = path.join(home, "bin");
   await mkdir(bin);
   await writeFile(path.join(home, ".bashrc"), `echo welcome\nexport PATH="${bin}"\n`);
@@ -43,6 +46,10 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   assert.equal(heard.key, undefined);
   assert.equal(heard.tools, "--tools=");
   assert.deepEqual(streamed, ["Hi"]);
+
+  const tools = [{ name: "memory", description: "Shared memory", inputSchema: { type: "object" } }];
+  const { toolCalls } = await ask({ messages: ["remember"], tools });
+  assert.deepEqual(toolCalls, [{ id: "t1", name: "memory", arguments: { action: "read" } }]);
 
   await rm(path.join(home, "heard"));
   await signIn({ apiKeySource: "/login managed key" });

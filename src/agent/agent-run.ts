@@ -322,8 +322,9 @@ export function createAgent(opts?: AgentOptions): Agent {
   const controlTools = opts?.controlTools ?? false;
   const defaultTurnWallClockMs = opts?.turnWallClockMs ?? CONFIG_DEFAULTS.turnWallClockSec * 1000;
   const signals = opts?.signals;
-  function createTurnTools(ref: ToolContextRef, turn: AgentTurnInput): ToolDefinition[] {
+  function createTurnTools(ref: ToolContextRef, turn: AgentTurnInput, model: Model<Api>): ToolDefinition[] {
     return createAgentTools(ref, {
+      sharedDataOnly: model.provider === CLAUDE_CODE_PROVIDER,
       sessionTools: Boolean(turn.tools.sessionSyscalls),
       delegateWork: turn.delegateWork === true,
       controlTools,
@@ -364,7 +365,7 @@ export function createAgent(opts?: AgentOptions): Agent {
       ref.onModelRequest?.();
     };
     if (model.provider === CLAUDE_CODE_PROVIDER)
-      modelRuntime.registerProvider(CLAUDE_CODE_PROVIDER, claudeCodeProvider(askClaude, noteModelRequest));
+      modelRuntime.registerProvider(CLAUDE_CODE_PROVIDER, claudeCodeProvider(askClaude));
     const { resourceLoader, settingsManager, cwd, agentDir, ephemeralCwd } = await createIsolatedResources(
       tempDirPrefix,
       systemPrompt,
@@ -447,7 +448,7 @@ export function createAgent(opts?: AgentOptions): Agent {
       const wantFast = wantsFastMode(dispatched.runtime?.fastMode, desiredModelId);
       const ref = turnToolRef(dispatched);
       let activeSteps: StepRecorder | undefined;
-      const tools = recordingTools(createTurnTools(ref, dispatched), () => activeSteps);
+      const tools = recordingTools(createTurnTools(ref, dispatched, route.model), () => activeSteps);
       const opening = new AbortController();
       const stopOpening =
         signals && dispatched.runId && (dispatched.resumeToolCall || dispatched.approvedToolCalls?.length)

@@ -239,7 +239,8 @@ export function workspaceTools(kit: ToolKit) {
   const read = defineTool({
     name: "read",
     label: "read",
-    description: "Read a workspace or shared file; `shared/` lists the files shared with you.",
+    description:
+      "Read a workspace or shared file; `shared/` lists the files shared with you, and `files/<Files ID>/<name>` is a file sent in this conversation.",
     parameters: Type.Object({
       path: Type.String({ description: "Workspace-relative path." }),
       sandbox_id: sandboxSelector("Sandbox; omit for the default."),
