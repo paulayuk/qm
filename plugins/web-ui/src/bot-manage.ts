@@ -152,7 +152,7 @@ function askPersona(persona: PersonaView, prompt: string): Promise<void> {
 
 function skillsSection(persona: PersonaDetail): TemplateResult {
   const actions = canEditPersona(persona.role)
-    ? rowAction("New skill", Plus, () => void askPersona(persona, `Let's add a new skill to the Bot ${persona.name}`))
+    ? rowAction("New skill", Plus, () => void askPersona(persona, `Let's add a new skill to ${persona.name}`))
     : nothing;
   const body = persona.skills?.length
     ? html`<div class="persona-skill-list">
@@ -184,7 +184,7 @@ function cronsSection(persona: PersonaDetail): TemplateResult {
     : emptyTpl("No crons yet.");
   return sectionTpl(
     "Crons",
-    rowAction("New cron", Plus, () => void askPersona(persona, `Let's add a new cron to the Bot ${persona.name}`)),
+    rowAction("New cron", Plus, () => void askPersona(persona, `Let's add a new cron to ${persona.name}`)),
     body,
     `A cron set up in a chat with ${persona.name} runs as ${persona.name}.`,
   );
@@ -494,6 +494,7 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
   const differs = (): boolean => !state.name.trim() || Object.keys(unsent()).length > 0;
 
   const noun = persona.sharedMemory ? "project" : "bot";
+  const nameLabel = persona.sharedMemory ? "Project name" : "Bot name";
   const saveError = (): string => {
     const edits = unsent();
     return state.error || ([...overtaken].some((key) => key in edits) ? `Couldn't save this ${noun}.` : "");
@@ -671,8 +672,8 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
                   name="name"
                   class="bot-inline-title"
                   autocomplete="off"
-                  placeholder="Bot name"
-                  aria-label="Bot name"
+                  placeholder=${nameLabel}
+                  aria-label=${nameLabel}
                   .value=${live(state.name)}
                   @input=${(e: Event) => edit("name", (e.currentTarget as HTMLInputElement).value)}
                   @blur=${saveName}

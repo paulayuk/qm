@@ -584,13 +584,18 @@ export function personaPrompt({ persona, scope, pinned }: PersonaForTurn, shares
     lines.push(
       `This channel or group pinned ${persona.name}. An owner can unpin it on the persona page; one conversation can pick another persona.`,
     );
+  return [...lines, ...personaBrief(persona, sharesNotebook)].join("\n");
+}
+
+export function personaBrief(persona: Persona, sharesNotebook: boolean): string[] {
+  const lines: string[] = [];
   if (sharesNotebook)
     lines.push(
-      `Memory is the exception to where writes land: what you save here goes to ${persona.name}'s notebook, which every conversation using ${persona.name} reads.`,
+      `What you save to memory here goes to ${persona.name}'s notebook, which every conversation using ${persona.name} reads.${persona.sharedMemory ? " Save only what someone asks you to remember." : ""}`,
     );
   if (persona.description.trim()) lines.push(`Purpose: ${persona.description.trim()}`);
   if (persona.instructions.trim()) lines.push("", persona.instructions.trim());
-  return lines.join("\n");
+  return lines;
 }
 
 export function threadPersona(

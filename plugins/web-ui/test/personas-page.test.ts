@@ -581,7 +581,7 @@ test("New cron and Ask QM open a chat wearing the persona with the request start
     ],
   );
   const { storedDraft } = await vite.ssrLoadModule("/src/drafts.ts");
-  assert.equal(storedDraft("web:tester:new"), "Let's add a new cron to the Bot Ada");
+  assert.equal(storedDraft("web:tester:new"), "Let's add a new cron to Ada");
 });
 
 test("an editor saves the fields they changed inline with PATCH", async () => {
