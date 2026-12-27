@@ -31,7 +31,7 @@ export function startUpdates(prepareRestart, resume = () => {}) {
   const updater = updateElectronApp({
     updateSource: {
       type: UpdateSourceType.StaticStorage,
-      baseUrl: "https://github.com/yc-software/qm/releases/download/desktop-updates",
+      baseUrl: "https://github.com/paulayuk/qm/releases/download/desktop-updates",
     },
     updateInterval: "5 minutes",
     onNotifyUser: () => {

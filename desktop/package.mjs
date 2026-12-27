@@ -197,7 +197,7 @@ if (mac) {
       path.join(output, "SHA256SUMS.txt"),
       `${zip.sha256}  ${filename}\n${image.sha256}  ${path.basename(dmg)}\n`,
     );
-    const download = `https://github.com/yc-software/qm/releases/download/desktop-v${version}`;
+    const download = `https://github.com/paulayuk/qm/releases/download/desktop-v${version}`;
     await writeFile(
       path.join(output, "RELEASES.json"),
       JSON.stringify(
