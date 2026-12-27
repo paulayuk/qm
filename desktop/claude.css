@@ -11,6 +11,31 @@ label {
   margin-bottom: 6px;
   font-weight: 500;
 }
+h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+#folders {
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--muted);
+  list-style: none;
+}
+#folders li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+#folders span {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+#folder-error {
+  min-height: 1lh;
+  margin: 8px 0 18px;
+}
 textarea {
   display: block;
   width: 100%;
@@ -28,7 +53,7 @@ textarea {
   color: var(--muted);
   user-select: text;
 }
-#status.error {
+.error {
   color: #aa311e;
 }
 #answer {

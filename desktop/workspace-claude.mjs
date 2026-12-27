@@ -1,22 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { claudeFolders, confirmChange } from "./claude-folders.mjs";
+import { saveList, savedList } from "./saved-list.mjs";
 
+const ALLOWED = "claude-workspaces.json";
 const SEND_EVERY_MS = 500;
 const HEARTBEAT_MS = 10_000;
 const turns = new Map();
 const asking = new Map();
 
-const allowedFile = () => path.join(app.getPath("userData"), "claude-workspaces.json");
-
-async function allowedWorkspaces() {
-  try {
-    return JSON.parse(await readFile(allowedFile(), "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-}
+const allowedWorkspaces = () => savedList(ALLOWED);
 
 async function askPermission(sender, origin) {
   if ((await allowedWorkspaces()).includes(origin)) return true;
@@ -24,15 +16,13 @@ async function askPermission(sender, origin) {
     type: "question",
     message: `Let ${new URL(origin).host} use Claude on this computer?`,
     detail:
-      "Messages you send there will be answered by your own Claude plan and count toward its limits. Claude can use the memory and files shared in that workspace, but can't open your own files or run commands, and your Claude login stays on this computer.",
+      "Messages you send there will be answered by your own Claude plan and count toward its limits. Claude can use the memory and files shared in that workspace and the folders you choose under Claude on This Computer in the QM menu. It can't run commands, and your Claude login stays on this computer.",
     buttons: ["Allow", "Don't Allow"],
     defaultId: 1,
     cancelId: 1,
   });
   if (response !== 0) return false;
-  const saving = `${allowedFile()}.tmp`;
-  await writeFile(saving, JSON.stringify([...(await allowedWorkspaces()), origin]), { mode: 0o600 });
-  await rename(saving, allowedFile());
+  await saveList(ALLOWED, [...(await allowedWorkspaces()), origin]);
   return true;
 }
 
@@ -67,9 +57,18 @@ async function answer({ sender, senderFrame }, request, clientId, turn) {
       };
     turn.signal.throwIfAborted();
     const { askClaude } = await import("./claude-code.mjs");
-    const { text, toolCalls } = await askClaude(request, app.getPath("userData"), turn, (delta) => {
-      unsent += delta;
-    });
+    const { text, toolCalls } = await askClaude(
+      request,
+      {
+        cwd: app.getPath("userData"),
+        folders: claudeFolders,
+        mayChange: confirmChange(sender, turn.signal),
+      },
+      turn,
+      (delta) => {
+        unsent += delta;
+      },
+    );
     return { content: text, toolCalls };
   } catch (error) {
     console.error("QM desktop Claude request failed", error);
