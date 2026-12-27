@@ -37,7 +37,7 @@ export function registerClaude() {
         { messages: [prompt] },
         {
           cwd: app.getPath("userData"),
-          folders: await claudeFolders(),
+          folders: claudeFolders,
           mayChange: confirmChange(window.webContents, turn.signal),
         },
         turn,

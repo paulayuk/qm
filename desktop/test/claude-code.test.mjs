@@ -31,8 +31,11 @@ test("answers only with the person's own Claude plan, found on their terminal's 
   process.env.ANTHROPIC_API_KEY = "billed-key";
   const streamed = [];
   const ask = (request = { messages: ["hello"] }) =>
-    askClaude({ system: "house rules", ...request }, { cwd: home, folders: [] }, new AbortController(), (text) =>
-      streamed.push(text),
+    askClaude(
+      { system: "house rules", ...request },
+      { cwd: home, folders: async () => [] },
+      new AbortController(),
+      (text) => streamed.push(text),
     );
   const bin = path.join(home, "bin");
   await mkdir(bin);
@@ -68,14 +71,25 @@ test("Claude reaches only the chosen folders, not through links, and asks before
   const [chosen, other] = [path.join(root, "chosen"), path.join(root, "chosen-not")];
   await Promise.all([mkdir(chosen), mkdir(other)]);
   await Promise.all([writeFile(path.join(other, "key"), "secret"), symlink(other, path.join(chosen, "link"))]);
+  await symlink(path.join(other, "made"), path.join(chosen, "dangling"));
+  let folders = [chosen];
   const asked = [];
-  const gate = folderGate([chosen], async (file) => asked.push(file) > 1);
+  const gate = folderGate(
+    async () => folders,
+    async (file) => asked.push(file) > 1,
+  );
   const decide = async (tool_name, tool_input) =>
     (await gate({ tool_name, tool_input })).hookSpecificOutput.permissionDecision;
   const file = path.join(chosen, "new", "notes.md");
   assert.equal(await decide("Read", { file_path: file }), "allow");
   assert.equal(await decide("Grep", { pattern: "launch" }), "allow");
-  for (const file_path of [path.join(other, "key"), "../chosen-not/key", path.join(chosen, "link", "key"), root])
+  for (const file_path of [
+    path.join(other, "key"),
+    "../chosen-not/key",
+    path.join(chosen, "link", "key"),
+    path.join(chosen, "dangling"),
+    root,
+  ])
     for (const tool of ["Read", "Write"]) assert.equal(await decide(tool, { file_path, content: "" }), "deny");
   for (const pattern of [`${other}/*`, "../*", "~/*"]) assert.equal(await decide("Glob", { pattern }), "deny");
   assert.equal(await decide("Bash", { command: "ls" }), "deny");
@@ -83,4 +97,6 @@ test("Claude reaches only the chosen folders, not through links, and asks before
   assert.equal(await decide("Write", { file_path: file, content: "" }), "deny");
   assert.equal(await decide("Write", { file_path: file, content: "" }), "allow");
   assert.deepEqual(asked, [file, file]);
+  folders = [];
+  assert.equal(await decide("Read", { file_path: file }), "deny");
 });

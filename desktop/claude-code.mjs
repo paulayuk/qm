@@ -1,7 +1,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { realpath } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { loginEnv, runShell } from "./shell.mjs";
 
@@ -23,7 +23,7 @@ async function realTarget(target) {
   try {
     return await realpath(target);
   } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+    if (error.code !== "ENOENT" || (await lstat(target).catch(() => undefined))?.isSymbolicLink()) throw error;
     return path.join(await realTarget(path.dirname(target)), path.basename(target));
   }
 }
@@ -36,12 +36,18 @@ export function folderGate(folders, mayChange) {
     if (tool.startsWith(TOOL_PREFIX)) return {};
     if (!FOLDER_TOOLS.includes(tool)) return refuse("This tool isn't available.");
     const key = tool === "Glob" || tool === "Grep" ? "path" : "file_path";
-    const roots = await Promise.all(folders.map(realTarget));
-    const target = await realTarget(path.resolve(roots[0], input[key] ?? ""));
     const pattern = tool === "Glob" ? input.pattern : (input.glob ?? "");
+    let roots, target;
+    try {
+      roots = await Promise.all((await folders()).map(realTarget));
+      target = await realTarget(path.resolve(roots[0] ?? "", input[key] ?? ""));
+    } catch (error) {
+      return refuse(`That path can't be opened: ${error.message}`);
+    }
     if (
       !roots.some((root) => target === root || target.startsWith(path.join(root, path.sep))) ||
-      /^[/~]|\.\./.test(pattern)
+      ["/", "~"].includes(pattern[0]) ||
+      pattern.includes("..")
     )
       return refuse("That is outside the folders this person lets you use.");
     if ((tool === "Edit" || tool === "Write") && !(await mayChange(target, input)))
@@ -96,6 +102,7 @@ export async function askClaude(
   abortController,
   onText = () => {},
 ) {
+  const chosen = await folders();
   const approved = Promise.withResolvers();
   const turn = query({
     prompt: (async function* () {
@@ -107,7 +114,7 @@ export async function askClaude(
       cwd,
       abortController,
       tools: [],
-      ...(folders.length
+      ...(chosen.length
         ? {
             tools: FOLDER_TOOLS,
             hooks: { PreToolUse: [{ timeout: PERMISSION_SECONDS, hooks: [folderGate(folders, mayChange)] }] },
@@ -117,7 +124,7 @@ export async function askClaude(
       settingSources: [],
       strictMcpConfig: true,
       persistSession: false,
-      systemPrompt: [system, folderNote(folders)].filter(Boolean).join("\n\n"),
+      systemPrompt: [system, folderNote(chosen)].filter(Boolean).join("\n\n"),
       includePartialMessages: true,
       ...(tools.length ? handOver(tools) : {}),
     },

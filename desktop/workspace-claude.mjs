@@ -1,23 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
-import { readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { claudeFolders, confirmChange } from "./claude-folders.mjs";
+import { saveList, savedList } from "./saved-list.mjs";
 
+const ALLOWED = "claude-workspaces.json";
 const SEND_EVERY_MS = 500;
 const HEARTBEAT_MS = 10_000;
 const turns = new Map();
 const asking = new Map();
 
-const allowedFile = () => path.join(app.getPath("userData"), "claude-workspaces.json");
-
-async function allowedWorkspaces() {
-  try {
-    return JSON.parse(await readFile(allowedFile(), "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-}
+const allowedWorkspaces = () => savedList(ALLOWED);
 
 async function askPermission(sender, origin) {
   if ((await allowedWorkspaces()).includes(origin)) return true;
@@ -31,9 +22,7 @@ async function askPermission(sender, origin) {
     cancelId: 1,
   });
   if (response !== 0) return false;
-  const saving = `${allowedFile()}.tmp`;
-  await writeFile(saving, JSON.stringify([...(await allowedWorkspaces()), origin]), { mode: 0o600 });
-  await rename(saving, allowedFile());
+  await saveList(ALLOWED, [...(await allowedWorkspaces()), origin]);
   return true;
 }
 
@@ -72,7 +61,7 @@ async function answer({ sender, senderFrame }, request, clientId, turn) {
       request,
       {
         cwd: app.getPath("userData"),
-        folders: await claudeFolders(),
+        folders: claudeFolders,
         mayChange: confirmChange(sender, turn.signal),
       },
       turn,
