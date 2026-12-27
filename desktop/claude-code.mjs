@@ -64,7 +64,7 @@ export function folderGate(folders, mayChange) {
 
 const folderNote = (folders) =>
   folders.length
-    ? `This person lets you use these folders on their computer:\n${folders.join("\n")}\nRead, Glob and Grep work inside them. Edit and Write ask the person first. What you read there isn't kept for your next message, so read it again when you need it, and only quote what the question needs: everyone in the conversation sees your answer.`
+    ? `This person lets you use these folders on their computer:\n${folders.join("\n")}\nRead, Glob and Grep work inside them. Edit and Write ask the person first. What you read there isn't kept for your next message, so read it again when you need it, and only quote what the question needs.`
     : "You can't open files on this person's computer. They can choose folders for you in the QM app's menu, under Claude on This Computer.";
 
 const toolCallsIn = ({ content }) =>
@@ -120,7 +120,10 @@ export async function askClaude(
             hooks: { PreToolUse: [{ timeout: PERMISSION_SECONDS, hooks: [folderGate(folders, mayChange)] }] },
           }
         : {}),
-      canUseTool: async () => ({ behavior: "deny", message: "QM runs this tool.", interrupt: true }),
+      canUseTool: async (tool) =>
+        tool.startsWith(TOOL_PREFIX)
+          ? { behavior: "deny", message: "QM runs this tool.", interrupt: true }
+          : { behavior: "deny", message: "Claude Code protects this file, so it can't be changed from QM." },
       settingSources: [],
       strictMcpConfig: true,
       persistSession: false,
