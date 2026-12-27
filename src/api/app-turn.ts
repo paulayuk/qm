@@ -47,11 +47,11 @@ import {
   withMessageId,
 } from "../core/turn-origin.ts";
 import { isTerminal, leaseLapsed } from "../runs/run-store.ts";
-import type { SessionStateEvent } from "../runs/session-state-bus.ts";
+import { announceMetadata, type SessionStateEvent } from "../runs/session-state-bus.ts";
 import { turnRuntimePurpose, usesModelPicker } from "../core/turn-options.ts";
 import { turnModelOptions } from "../agent/runtime-choice.ts";
 import { canonicalPerson, personIds, samePerson } from "../directory/person.ts";
-import { reportFailureAs, swallowAs } from "../util/errors.ts";
+import { reportFailure, reportFailureAs, swallowAs } from "../util/errors.ts";
 import { APPROVAL_DECISION_SIGNAL_TEXT, executesOnApprove } from "../core/orchestrator/approvals.ts";
 import { visibleApproval } from "../core/approval-requester.ts";
 import { sleep } from "../util/async.ts";
@@ -122,6 +122,14 @@ export function createTurnMethods(
   const { shouldRouteToSpine, markTriggerHandled, addressedWakeText } = ambient;
   async function mayChangeQueued(run: Run, viewer: string | undefined): Promise<boolean> {
     return !viewer || (samePerson(run.request.actor.id, viewer) && (await viewerMayUseRun(run, viewer)));
+  }
+  async function announceQueueChange(run: Run): Promise<void> {
+    try {
+      const session = await deps.sessions.getByThread(run.sessionId);
+      if (session) await announceMetadata(deps, session);
+    } catch (error) {
+      reportFailure("runs: announce queue change", error, `run=${run.id}`);
+    }
   }
   async function viewerSteerRequest(run: Run, viewer: string, text: string): Promise<TurnRequest> {
     const displayName = (await deps.directory.get(viewer).catch(swallowAs("signal: steer author display name", null)))
@@ -936,7 +944,11 @@ export function createTurnMethods(
       if (!live) return null;
       const queued = visible
         .slice(1)
-        .filter(personalQueueInput)
+        .filter(
+          (run) =>
+            personalQueueInput(run) &&
+            (run.request.surface === "web" || !viewer || samePerson(run.request.actor.id, viewer)),
+        )
         .map((run) => ({
           runId: run.id,
           text: run.request.displayText ?? run.request.text ?? "",
@@ -953,15 +965,18 @@ export function createTurnMethods(
       if (!run || !(await mayChangeQueued(run, viewer))) return { edited: false, reason: "not_found" };
       if (run.request.surface !== "web" || !personalQueueInput(run)) return { edited: false, reason: "not_editable" };
       if (!text.trim() && !run.request.attachments?.length) return { edited: false, reason: "empty_text" };
-      return (await deps.runs.editPendingText(runId, text, expectedText))
-        ? { edited: true }
-        : { edited: false, reason: "changed_or_started" };
+      if (!(await deps.runs.editPendingText(runId, text, expectedText)))
+        return { edited: false, reason: "changed_or_started" };
+      await announceQueueChange(run);
+      return { edited: true };
     },
 
     async withdrawRun(runId, viewer) {
       const run = await deps.runs.get(runId);
       if (!run || !(await mayChangeQueued(run, viewer))) return { withdrawn: false, reason: "not_found" };
-      return (await deps.runs.withdraw(runId)) ? { withdrawn: true } : { withdrawn: false, reason: "started" };
+      if (!(await deps.runs.withdraw(runId))) return { withdrawn: false, reason: "started" };
+      await announceQueueChange(run);
+      return { withdrawn: true };
     },
 
     async signalRun(tenant, runId, { remark, ...signal }, viewer) {
@@ -1017,11 +1032,7 @@ export function createTurnMethods(
       }
       if (signal.queuedRunId) {
         const queued = await deps.runs.get(signal.queuedRunId);
-        if (
-          !queued ||
-          !personalQueueInput(queued) ||
-          (viewer && (!samePerson(queued.request.actor.id, viewer) || !(await viewerMayUseRun(queued, viewer))))
-        )
+        if (!queued || !personalQueueInput(queued) || !(await mayChangeQueued(queued, viewer)))
           return { accepted: false, reason: "not_found" };
         if (
           signal.kind !== "steer" ||
@@ -1094,6 +1105,7 @@ export function createTurnMethods(
         const queued = await deps.runs.get(signal.queuedRunId);
         return { accepted: false, reason: queued?.status === "pending" ? "queued_changed" : "queued_started" };
       }
+      if (signal.queuedRunId) await announceQueueChange(run);
       return signalSteerReply(steered);
     },
 

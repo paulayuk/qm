@@ -395,7 +395,7 @@ import { createSkillSyncEngine } from "./skills/skill-sync-engine.ts";
 import { supportsProcessSessions, type SandboxHandle } from "./sandbox/sandbox.ts";
 import { finishProcessCredentials } from "./credentials/execute-files.ts";
 import { createTurnStream } from "./runs/turn-stream.ts";
-import { announceMetadata, type SessionStateBus } from "./runs/session-state-bus.ts";
+import type { SessionStateBus } from "./runs/session-state-bus.ts";
 import { createPostgresSessionStateBus } from "./runs/postgres-session-state-bus.ts";
 import {
   createNoticeSender,
@@ -1667,25 +1667,8 @@ export function buildApp(
       reportFailure("runs: announce working", error, `thread=${input.sessionId}`);
     }
   };
-  const announcingQueueChange = async <T>(runId: string, change: () => Promise<T>): Promise<T> => {
-    const run = await runStore.runs.get(runId);
-    const changed = await change();
-    if (!changed || !run) return changed;
-    try {
-      const session = await sessions.getByThread(run.sessionId);
-      if (session) await announceMetadata({ sessions, sessionStateBus }, session);
-    } catch (error) {
-      reportFailure("runs: announce queue change", error, `thread=${run.sessionId}`);
-    }
-    return changed;
-  };
   const runs: RunStore = {
     ...runStore.runs,
-    editPendingText: (runId, text, expectedText) =>
-      announcingQueueChange(runId, () => runStore.runs.editPendingText(runId, text, expectedText)),
-    withdraw: (runId, opts) => announcingQueueChange(runId, () => runStore.runs.withdraw(runId, opts)),
-    steerQueued: (tenant, queuedRunId, targetRunId, signal) =>
-      announcingQueueChange(queuedRunId, () => runStore.runs.steerQueued(tenant, queuedRunId, targetRunId, signal)),
     async enqueue(input, client) {
       const result = await runStore.runs.enqueue(input, client);
       if (!client) await announceQueued(input, result);
