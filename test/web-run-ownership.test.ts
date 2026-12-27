@@ -88,6 +88,38 @@ test("another user cannot see a run's queued text, or edit, withdraw or answer i
   assert.deepEqual([withdrawn.status, ((await withdrawn.json()) as { withdrawn?: boolean }).withdrawn], [200, true]);
 });
 
+test("everyone in a shared chat sees who is waiting, but only the sender can withdraw it", async () => {
+  await seedChannels(
+    built.app,
+    [privateRoom("SHARED", "shared")],
+    ["alice", "bob"].map((m) => channelPair("SHARED", m)),
+  );
+  const threadRef = `web:alice:${crypto.randomUUID()}`;
+  const call = async (user: string, path: string, body?: object) =>
+    (await (
+      await fetch(`${coreBase}/api/${path}`, browser(user, body && { method: "POST", body: JSON.stringify(body) }))
+    ).json()) as { runId: string; queued?: object[] };
+  const send = (user: string) =>
+    call(user, "turn", { text: `from ${user}`, threadRef, scopeId: "channel:SHARED", midTurn: "queue" });
+  const { id } = await built.sessions.getOrCreateByThread(threadRef, "channel", scopeId("channel", "SHARED"));
+  await built.sessions.addParticipants([id], ["alice", "bob"]);
+  await send("alice");
+  const { runId } = await send("bob");
+  const queuedFor = async (user: string) =>
+    (await call(user, `runs/active?threadRef=${encodeURIComponent(threadRef)}`)).queued;
+  await call("alice", `runs/${runId}/withdraw`, {});
+  assert.deepEqual(await queuedFor("alice"), [{ runId, text: "from bob", from: "bob" }]);
+  assert.deepEqual(await queuedFor("bob"), [{ runId, text: "from bob" }]);
+  const heard = new Promise<string[] | undefined>((resolve) => {
+    built.sessionStateBus.subscribe((e) => {
+      if (e.threadRef === threadRef) resolve(e.participants);
+    });
+  });
+  await call("bob", `runs/${runId}/withdraw`, {});
+  assert.deepEqual((await heard)?.sort(), ["alice", "bob"]);
+  assert.equal(await queuedFor("alice"), undefined);
+});
+
 test("another user cannot inspect or control a session's swarm", async () => {
   const session = await built.sessions.getOrCreateByThread(
     `web:alice:${crypto.randomUUID()}`,

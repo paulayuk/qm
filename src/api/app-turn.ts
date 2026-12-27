@@ -2,7 +2,7 @@ import { isSystemActor, personaSlackAccount } from "../types.ts";
 import { AUTOMATION_SESSION_SURFACES } from "../../plugins/chassis/src/session-surfaces.ts";
 import { surfaceClient } from "../../plugins/chassis/src/client-surface.ts";
 import { externalSlackRequestAllowed } from "../resolution/external-slack.ts";
-import { createPersonNames } from "../identity/person-names.ts";
+import { createPersonNames, personLabel } from "../identity/person-names.ts";
 import { cleanDisplayName } from "../identity/user-store.ts";
 import { turnModelRefusal } from "./runtime-config.ts";
 import type { Run, RunStore } from "../runs/run-store.ts";
@@ -120,6 +120,20 @@ export function createTurnMethods(
     steerRun,
   } = h;
   const { shouldRouteToSpine, markTriggerHandled, addressedWakeText } = ambient;
+  async function mayChangeQueued(run: Run, viewer: string | undefined): Promise<boolean> {
+    return !viewer || (samePerson(run.request.actor.id, viewer) && (await viewerMayUseRun(run, viewer)));
+  }
+  async function announceQueueChange(run: Run): Promise<void> {
+    const session = await deps.sessions.getByThread(run.sessionId);
+    if (!session) return;
+    deps.sessionStateBus?.emit({
+      threadRef: session.threadRef,
+      sessionId: session.id,
+      participants: await deps.sessions.participantsOf(session.id),
+      state: "metadata",
+      at: Date.now(),
+    });
+  }
   async function viewerSteerRequest(run: Run, viewer: string, text: string): Promise<TurnRequest> {
     const displayName = (await deps.directory.get(viewer).catch(swallowAs("signal: steer author display name", null)))
       ?.displayName;
@@ -933,31 +947,35 @@ export function createTurnMethods(
       if (!live) return null;
       const queued = visible
         .slice(1)
-        .filter((run) => personalQueueInput(run) && (!viewer || samePerson(run.request.actor.id, viewer)))
+        .filter(personalQueueInput)
         .map((run) => ({
           runId: run.id,
           text: run.request.displayText ?? run.request.text ?? "",
           ...(run.request.attachments?.length ? { hasAttachments: true } : {}),
+          ...(viewer && !samePerson(run.request.actor.id, viewer)
+            ? { from: personLabel(run.request.actor.id, { displayName: run.request.actor.displayName }) }
+            : {}),
         }));
       return { runId: live.id, ...(queued.length ? { queued } : {}) };
     },
 
     async editQueuedRun(runId, text, expectedText, viewer) {
       const run = await deps.runs.get(runId);
-      if (!run || (viewer && (!samePerson(run.request.actor.id, viewer) || !(await viewerMayUseRun(run, viewer)))))
-        return { edited: false, reason: "not_found" };
+      if (!run || !(await mayChangeQueued(run, viewer))) return { edited: false, reason: "not_found" };
       if (run.request.surface !== "web" || !personalQueueInput(run)) return { edited: false, reason: "not_editable" };
       if (!text.trim() && !run.request.attachments?.length) return { edited: false, reason: "empty_text" };
-      return (await deps.runs.editPendingText(runId, text, expectedText))
-        ? { edited: true }
-        : { edited: false, reason: "changed_or_started" };
+      if (!(await deps.runs.editPendingText(runId, text, expectedText)))
+        return { edited: false, reason: "changed_or_started" };
+      await announceQueueChange(run);
+      return { edited: true };
     },
 
     async withdrawRun(runId, viewer) {
       const run = await deps.runs.get(runId);
-      if (!run) return { withdrawn: false, reason: "not_found" };
-      if (viewer && !(await viewerMayUseRun(run, viewer))) return { withdrawn: false, reason: "not_found" };
-      return (await deps.runs.withdraw(runId)) ? { withdrawn: true } : { withdrawn: false, reason: "started" };
+      if (!run || !(await mayChangeQueued(run, viewer))) return { withdrawn: false, reason: "not_found" };
+      if (!(await deps.runs.withdraw(runId))) return { withdrawn: false, reason: "started" };
+      await announceQueueChange(run);
+      return { withdrawn: true };
     },
 
     async signalRun(tenant, runId, { remark, ...signal }, viewer) {

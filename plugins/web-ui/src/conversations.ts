@@ -213,7 +213,10 @@ export function ensureDeliveryStream(): void {
         scheduleSessionsRefresh();
         refreshTreesFor(event.threadRef);
         refreshCachedThread(event.threadRef);
-        for (const conv of live) conv.onDelivery(event.threadRef);
+        for (const conv of live) {
+          conv.onDelivery(event.threadRef);
+          conv.refreshQueue(event.threadRef);
+        }
         return;
       }
       refreshCachedThread(event.threadRef);
@@ -229,7 +232,11 @@ export function ensureDeliveryStream(): void {
         refreshSessionsFor(event.threadRef);
         refreshTreesFor(event.threadRef);
       }
-      if (event.state === "working") for (const conv of live) conv.resumeIfIdle();
+      if (event.state === "working")
+        for (const conv of live) {
+          conv.refreshQueue(event.threadRef);
+          conv.resumeIfIdle();
+        }
       else for (const conv of live) conv.onDelivery(event.threadRef);
     },
     () => {

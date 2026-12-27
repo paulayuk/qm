@@ -27,6 +27,7 @@ test("speakers outside a project show their directory photo", async () => {
     items: [
       item("UserMessage", { seq: 1, createdAt: 1001, text: "hi", body: { name: "Ada", speakerId: "ada@example.com" } }),
       item("UserMessage", { seq: 2, createdAt: 1002, text: "yo", body: { name: "Di", speakerId: "di@example.com" } }),
+      item("UserMessage", { seq: 3, createdAt: 1003, text: "hey", body: { speakerId: "eve@example.com" } }),
     ],
   });
   try {
@@ -36,8 +37,9 @@ test("speakers outside a project show their directory photo", async () => {
     const rows = () => [...document.querySelectorAll(".message-stack .user-row")];
     const srcs = () => rows().map((row) => row.querySelector(".inbox-avatar img")?.getAttribute("src") ?? null);
     await settle(() => Boolean(srcs()[0]));
-    assert.deepEqual(srcs(), [photos["ada@example.com"], null]);
+    assert.deepEqual(srcs(), [photos["ada@example.com"], null, null]);
     assert.match(rows()[1]!.textContent!, /DI\s+Di/);
+    assert.match(rows()[2]!.textContent!, /eve@example\.com/);
   } finally {
     await h.close();
   }

@@ -89,6 +89,15 @@ test("a steered queued message shows in the transcript as waiting until model in
       assert.equal(agentState.messages.length, 0);
     });
 
+    await t.test("a colleague's queued message shows who sent it and can't be changed", async () => {
+      composer!.setQueuedRuns(threadRef, [{ runId: "theirs", text: "my turn next", from: "Ada" }]);
+      draw();
+      const chip = host.querySelector(".queued-chip")!;
+      assert.match(chip.textContent!, /Ada\s+my turn next/);
+      assert.equal(chip.querySelector("button"), null);
+      composer!.setQueuedRuns(threadRef, []);
+    });
+
     await t.test("repeated text settles only the steer whose intake ts arrived", async () => {
       await steer("q2");
       assert.deepEqual(waiting(), ["same text", "same text"]);

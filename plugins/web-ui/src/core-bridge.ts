@@ -669,6 +669,7 @@ export interface QueuedRun {
   runId: string;
   text: string;
   hasAttachments?: boolean;
+  from?: string;
 }
 
 export function runIsTerminal(run: Pick<RunPoll, "status" | "result" | "replyComplete">): boolean {

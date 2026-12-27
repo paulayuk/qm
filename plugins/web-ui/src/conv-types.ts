@@ -119,6 +119,7 @@ export interface ChatSurface {
   notePendingSessionOnSend(): void;
   syncPaneState(): void;
   onDelivery(threadRef: string): void;
+  refreshQueue(threadRef: string): void;
   applyTranscript(
     s: CoreSession,
     page: import("./core-bridge").TranscriptPage,
