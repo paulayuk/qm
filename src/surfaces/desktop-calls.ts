@@ -269,7 +269,7 @@ export async function claimDesktopCall(
     );
   if (call && installation) await recordDesktopInstallation(uiState, principalId, installation, name);
   if (won && call?.list) return { list: true as const };
-  if (won && call?.claude) await signals.send(call.runId, { kind: "client_result", callId, text: "" });
+  if (won && call) await signals.send(call.runId, { kind: "client_result", callId, text: "" });
   return won && call?.claimedBy === clientId ? { runId: call.runId, args, deadline: call.deadline } : null;
 }
 
