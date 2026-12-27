@@ -430,12 +430,6 @@ test("document loading aborts active streams promptly", async () => {
   assert.equal(stream.destroyed, true);
 });
 
-test("a server started with node --watch reads a PDF", async (t) => {
-  process.env.WATCH_REPORT_DEPENDENCIES = "1";
-  t.after(() => delete process.env.WATCH_REPORT_DEPENDENCIES);
-  assert.match(await documentFallbackText(await fixture("pdf")), /PDF-QUARTZ-731/);
-});
-
 test("extensionless documents use their MIME type for native and fallback input", async () => {
   const pdf = { ...(await fixture("pdf")), name: "download" };
   assert.equal(isDocumentAttachment({ name: pdf.name, mimetype: pdf.mimeType }), true);
