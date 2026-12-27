@@ -127,6 +127,7 @@ export async function resolveTurnContext(input: ContextInput) {
         }
       : undefined;
   const ownDm =
+    !input.sharedNotebook &&
     brainActsAsPerson(
       turnAuthority(input.actor.id, memoryAccess, input.personAuthority),
       input.targetScope,
@@ -188,7 +189,9 @@ export async function resolveTurnContext(input: ContextInput) {
     config: input.config,
     isCurrentSharedScopeMember: input.isCurrentSharedScopeMember,
     currentScopeMembers: input.currentScopeMembers,
-    ...(parseScopeId(input.targetScope).kind === "personal" ? { memberRooms: freshRooms } : {}),
+    ...(parseScopeId(input.targetScope).kind === "personal" && !input.sharedNotebook
+      ? { memberRooms: freshRooms }
+      : {}),
   };
   const memory = disclosedMemory(input.memory, disclosure);
   const forRooms = (rooms: () => Promise<RecallRooms>) =>

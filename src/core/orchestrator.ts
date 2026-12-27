@@ -1,6 +1,6 @@
 import { approvalMemory } from "../auto-pilot/approval-policy.ts";
 import { messageSource } from "../../plugins/chassis/src/client-surface.ts";
-import { personaPrompt, routedPersonaTurn, threadPersona } from "../personas/persona-service.ts";
+import { personaBrief, personaPrompt, routedPersonaTurn, threadPersona } from "../personas/persona-service.ts";
 import { personLabel } from "../identity/person-names.ts";
 import {
   isAgentReply,
@@ -1164,7 +1164,9 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
               }),
             }
           : {}),
-        ...(persona && (actsAsScope(actor.id, persona.scope) || (persona.pinned && allInternal && !notebookOnly))
+        ...(persona &&
+        (actsAsScope(actor.id, persona.scope) ||
+          ((persona.pinned || persona.persona.sharedMemory) && allInternal && !notebookOnly))
           ? { sharedNotebook: persona.scope }
           : {}),
         memory: deps.memory,
@@ -1235,7 +1237,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         surfaceLinks: surfaceHints?.linkSyntax ?? "",
         sessions: Boolean(sessionSyscalls) && !input.swarm,
       });
-      const personaBlock = persona ? personaPrompt(persona, memoryAccess?.write === persona.scope) : "";
+      const sharesNotebook = Boolean(persona) && memoryAccess?.write === persona?.scope;
+      const personaBlock = persona ? personaPrompt(persona, sharesNotebook) : "";
       const basePrompt = [resolution.systemPrompt, personaBlock].filter(Boolean).join("\n\n");
       let systemPrompt = `${basePrompt}\n\n${sharedCore}`;
       if (external && surfaceOrigin.guests)
@@ -2096,7 +2099,12 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           clientId: desktopClientForTurn(input),
           ...(input.typedOn ? { typedOn: input.typedOn } : {}),
         };
-        const askClaude = mayDriveDesktop(input) ? desktopClaudeFor(desktopRelay, desktopTurn) : undefined;
+        const claudeBrief = persona
+          ? [`This chat belongs to ${persona.persona.name}.`, ...personaBrief(persona.persona, sharesNotebook)].join(
+              "\n",
+            )
+          : "";
+        const askClaude = mayDriveDesktop(input) ? desktopClaudeFor(desktopRelay, desktopTurn, claudeBrief) : undefined;
         const baseTools = createToolContext({
           tenant,
           ...(reviewGate ? { autoPilot: deps.autoPilot } : {}),
@@ -3278,7 +3286,13 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
         const pausing = outcome.paused;
         if (input.runId && !pausing && reply && reply.trim()) deps.turnStream.markReplyDone(input.runId);
         const turnUserSeq = partial?.userSeq ?? emittedEntries.find(isUserItem)?.seq;
-        const captures = !ephemeral && !pausing && !cancelStopped && personConversationTurn && useMemory;
+        const captures =
+          !ephemeral &&
+          !pausing &&
+          !cancelStopped &&
+          personConversationTurn &&
+          useMemory &&
+          !(sharesNotebook && persona?.persona.sharedMemory);
         const onTurnEnd = captures && memoryPolicy.capture !== "off" && memoryStrategy.onTurnEnd?.bind(memoryStrategy);
         if (onTurnEnd)
           startMemoryCapture({

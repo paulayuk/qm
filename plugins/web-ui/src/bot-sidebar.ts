@@ -204,8 +204,8 @@ export function drawBotSidebar(host: HTMLElement, sessions: readonly CoreSession
         <button
           class="icon-btn"
           type="button"
-          aria-label="New bot"
-          ${tip("New bot")}
+          aria-label="New bot or project"
+          ${tip("New bot or project")}
           @click=${() => switchView("personas")}
         >
           ${icon(Plus, 16)}

@@ -82,7 +82,7 @@ export interface PersonaService {
     input: unknown,
   ): Promise<
     PersonaResult<{
-      fields: PersonaFields & { name: string; description: string; instructions: string };
+      fields: PersonaFields & { name: string; description: string; instructions: string; sharedMemory: boolean };
       access: PersonaAccessEntry[];
     }>
   >;
@@ -337,13 +337,14 @@ export function createPersonaService(deps: {
     const fields = fieldsFrom(input, true);
     if (typeof fields === "string") return { status: "invalid", message: fields };
     const creatorScope = scopeId("personal", principalId);
-    const rawAccess = (input as Record<string, unknown>).access;
+    const { access: rawAccess, sharedMemory = false } = input as Record<string, unknown>;
+    if (typeof sharedMemory !== "boolean") return { status: "invalid", message: "sharedMemory must be a boolean" };
     const checked = validateAccessEntries(rawAccess ?? [], deps.isActive, creatorScope);
     if (!checked.ok) return { status: "invalid", message: checked.message };
     return {
       status: "ok",
       value: {
-        fields: { description: "", instructions: "", ...fields, name: fields.name! },
+        fields: { description: "", instructions: "", ...fields, name: fields.name!, sharedMemory },
         access: checked.entries,
       },
     };
@@ -583,13 +584,18 @@ export function personaPrompt({ persona, scope, pinned }: PersonaForTurn, shares
     lines.push(
       `This channel or group pinned ${persona.name}. An owner can unpin it on the persona page; one conversation can pick another persona.`,
     );
+  return [...lines, ...personaBrief(persona, sharesNotebook)].join("\n");
+}
+
+export function personaBrief(persona: Persona, sharesNotebook: boolean): string[] {
+  const lines: string[] = [];
   if (sharesNotebook)
     lines.push(
-      `Memory is the exception to where writes land: what you save here goes to ${persona.name}'s notebook, which every conversation using ${persona.name} reads.`,
+      `What you save to memory here goes to ${persona.name}'s notebook, which every conversation using ${persona.name} reads.${persona.sharedMemory ? " Save only what someone asks you to remember." : ""}`,
     );
   if (persona.description.trim()) lines.push(`Purpose: ${persona.description.trim()}`);
   if (persona.instructions.trim()) lines.push("", persona.instructions.trim());
-  return lines.join("\n");
+  return lines;
 }
 
 export function threadPersona(

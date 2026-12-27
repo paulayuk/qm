@@ -60,10 +60,15 @@ test("a chat message is answered by the sender's own computer, streamed, saved, 
   await post(`desktop/calls/${call}/result`, { desktopClientId, result: { content: "A shared workspace." } });
 
   await built.runs.waitFor(first.body.runId, 10_000);
+  const project = { name: "Launch", instructions: "Answer in French.", sharedMemory: true };
+  const made = await built.app.personas!.create("alice", project);
+  assert.ok(made.status === "ok");
+  await built.app.personas!.assign("alice", (await built.sessions.getByThread(threadRef))!, made.value.id);
   const second = await send("Say more");
   const followUp = await next(() => announced.shift());
   const { args } = (await post(`desktop/calls/${followUp}/claim`, { desktopClientId })).body;
   assert.deepEqual(args.messages.slice(0, 1), claim.body.args.messages);
+  assert.match(args.system, /Launch.*Save only what someone asks you to remember\..*Answer in French\./s);
   assert.match(args.messages.join(), /A shared workspace\..*Say more/s);
   await post(`runs/${second.body.runId}/signal`, { kind: "abort" });
   assert.equal(await next(() => stops.shift()), followUp);

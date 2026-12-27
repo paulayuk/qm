@@ -152,7 +152,7 @@ function askPersona(persona: PersonaView, prompt: string): Promise<void> {
 
 function skillsSection(persona: PersonaDetail): TemplateResult {
   const actions = canEditPersona(persona.role)
-    ? rowAction("New skill", Plus, () => void askPersona(persona, `Let's add a new skill to the Bot ${persona.name}`))
+    ? rowAction("New skill", Plus, () => void askPersona(persona, `Let's add a new skill to ${persona.name}`))
     : nothing;
   const body = persona.skills?.length
     ? html`<div class="persona-skill-list">
@@ -184,7 +184,7 @@ function cronsSection(persona: PersonaDetail): TemplateResult {
     : emptyTpl("No crons yet.");
   return sectionTpl(
     "Crons",
-    rowAction("New cron", Plus, () => void askPersona(persona, `Let's add a new cron to the Bot ${persona.name}`)),
+    rowAction("New cron", Plus, () => void askPersona(persona, `Let's add a new cron to ${persona.name}`)),
     body,
     `A cron set up in a chat with ${persona.name} runs as ${persona.name}.`,
   );
@@ -493,9 +493,11 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
 
   const differs = (): boolean => !state.name.trim() || Object.keys(unsent()).length > 0;
 
+  const noun = persona.sharedMemory ? "project" : "bot";
+  const nameLabel = persona.sharedMemory ? "Project name" : "Bot name";
   const saveError = (): string => {
     const edits = unsent();
-    return state.error || ([...overtaken].some((key) => key in edits) ? "Couldn't save this bot." : "");
+    return state.error || ([...overtaken].some((key) => key in edits) ? `Couldn't save this ${noun}.` : "");
   };
 
   const save = (left?: keyof Edits): Promise<void> => {
@@ -554,7 +556,7 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
     } catch (err) {
       const unsaved = unsent();
       if (keys.some((key) => key in unsaved && turn > (landed[key]?.turn ?? 0)))
-        state.error = errMessage(err, "Couldn't save this bot.");
+        state.error = errMessage(err, `Couldn't save this ${noun}.`);
       else swallow("web-ui: bot save overtaken by a newer save", err);
     }
     state.saved = !sending.length && !state.error && !differs();
@@ -670,8 +672,8 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
                   name="name"
                   class="bot-inline-title"
                   autocomplete="off"
-                  placeholder="Bot name"
-                  aria-label="Bot name"
+                  placeholder=${nameLabel}
+                  aria-label=${nameLabel}
                   .value=${live(state.name)}
                   @input=${(e: Event) => edit("name", (e.currentTarget as HTMLInputElement).value)}
                   @blur=${saveName}
@@ -715,7 +717,7 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
                   name="instructions"
                   class="bot-inline-instructions"
                   rows="6"
-                  placeholder="Describe what this bot owns, how it works, and how it should sound…"
+                  placeholder="Describe what this ${noun} owns, how it works, and how it should sound…"
                   .value=${live(state.instructions)}
                   @input=${(e: Event) => {
                     const el = e.currentTarget as HTMLTextAreaElement;
@@ -738,7 +740,9 @@ export function showPersonaManage(deps: ManageDeps, persona: PersonaDetail, flas
         </div>
         ${
           canSharePersona(persona.role)
-            ? html`<div class="bot-danger">${rowAction("Delete bot", Trash2, () => void deletePersona(persona))}</div>`
+            ? html`<div class="bot-danger">
+                ${rowAction(`Delete ${noun}`, Trash2, () => void deletePersona(persona))}
+              </div>`
             : nothing
         }
       </div>`,

@@ -137,7 +137,7 @@ export function showPersonaDetail(persona: PersonaDetail, flash: Flash, push: bo
       class="bot-head-description ${persona.description ? "" : "empty"}"
       type="button"
       aria-label="Edit description"
-      ${tip("Edit in bot settings")}
+      ${tip(`Edit in ${persona.sharedMemory ? "project" : "bot"} settings`)}
       @click=${() => manage("description")}
     >
       <span dir="auto">${persona.description || "Add a description"}</span>${icon(Pencil, 13)}
@@ -220,6 +220,7 @@ export function showPersonaDetail(persona: PersonaDetail, flash: Flash, push: bo
           ${botAvatarTpl(persona, 72, status.state)}
           <h1 class="pane-title bot-head-name" dir="auto">${persona.name}</h1>
           ${description()}
+          ${persona.sharedMemory ? html`<p class="permission-note">What anyone asks to remember here is shared with everyone who has access.</p>` : nothing}
           <div class="bot-head-status">
             ${botStatusTpl(deps.statusTextOf(status), status.state, statusTarget(status, deps.onOpenCron))}
           </div>

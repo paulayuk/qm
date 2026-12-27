@@ -581,7 +581,7 @@ test("New cron and Ask QM open a chat wearing the persona with the request start
     ],
   );
   const { storedDraft } = await vite.ssrLoadModule("/src/drafts.ts");
-  assert.equal(storedDraft("web:tester:new"), "Let's add a new cron to the Bot Ada");
+  assert.equal(storedDraft("web:tester:new"), "Let's add a new cron to Ada");
 });
 
 test("an editor saves the fields they changed inline with PATCH", async () => {
@@ -1098,6 +1098,25 @@ test("New bot allows blank instructions, defaults to Only you, and hides Slack w
   await settle();
   const post = calls.find((c) => c.method === "POST" && c.path === "/api/personas");
   assert.deepEqual(post?.body, { name: "Ops Space", description: "", instructions: "" });
+});
+
+test("New project creates a shared-memory space", async () => {
+  const { main } = await mountPage();
+  button(main, "New project").click();
+  await settle();
+  const nameInput = main.querySelector<HTMLInputElement>('input[name="name"]')!;
+  nameInput.value = "Launch";
+  nameInput.dispatchEvent(new window.Event("input"));
+  calls = [];
+  button(main, "Create project").click();
+  await settle();
+  assert.deepEqual(calls.find((c) => c.method === "POST" && c.path === "/api/personas")?.body, {
+    name: "Launch",
+    description: "",
+    instructions: "",
+    icon: { kind: "emoji", value: "📁" },
+    sharedMemory: true,
+  });
 });
 
 test("New bot with Slack lets users add a Team with role and creates a private Slack channel in one request", async () => {
