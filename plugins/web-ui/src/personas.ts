@@ -1,6 +1,6 @@
 import { html, nothing, render, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { Bot, GitFork, MessageSquare, Share2, Sparkles } from "lucide";
+import { Bot, FolderPlus, GitFork, MessageSquare, Share2, Sparkles } from "lucide";
 import "./bots.css";
 import { type CoreSession, type ProjectIcon } from "./core-bridge";
 import { api } from "./core-fetch";
@@ -173,6 +173,17 @@ function presenceKeyOf(personas: readonly Pick<PersonaView, "id" | "crons">[]): 
     .join("\n");
 }
 
+function showNewForm(project: boolean): void {
+  showNewPersonaForm(paneHost(), {
+    project,
+    onBack: backToList,
+    onCreated: (created, flash = "") => {
+      setPersonaList([...personasState.list.filter((p) => p.id !== created.id), created]);
+      void openPersona(created.id, flash, { push: true });
+    },
+  });
+}
+
 function drawPersonasPage(): void {
   if (appState.currentView !== "personas" || !appState.mainEl) return;
   viewSeq++;
@@ -206,17 +217,10 @@ function drawPersonasPage(): void {
   render(
     listPageTpl({
       title: "Bots",
-      action: {
-        label: "New bot",
-        onClick: () =>
-          showNewPersonaForm(paneHost(), {
-            onBack: backToList,
-            onCreated: (created, flash = "") => {
-              setPersonaList([...personasState.list.filter((p) => p.id !== created.id), created]);
-              void openPersona(created.id, flash, { push: true });
-            },
-          }),
-      },
+      controls: html`<button class="btn list-page-action" type="button" @click=${() => showNewForm(true)}>
+        ${icon(FolderPlus, 15)}<span>New project</span>
+      </button>`,
+      action: { label: "New bot", onClick: () => showNewForm(false) },
       search: {
         value: query,
         placeholder: "Search bots",

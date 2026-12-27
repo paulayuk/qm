@@ -82,7 +82,7 @@ export interface PersonaService {
     input: unknown,
   ): Promise<
     PersonaResult<{
-      fields: PersonaFields & { name: string; description: string; instructions: string };
+      fields: PersonaFields & { name: string; description: string; instructions: string; sharedMemory: boolean };
       access: PersonaAccessEntry[];
     }>
   >;
@@ -337,13 +337,14 @@ export function createPersonaService(deps: {
     const fields = fieldsFrom(input, true);
     if (typeof fields === "string") return { status: "invalid", message: fields };
     const creatorScope = scopeId("personal", principalId);
-    const rawAccess = (input as Record<string, unknown>).access;
+    const { access: rawAccess, sharedMemory = false } = input as Record<string, unknown>;
+    if (typeof sharedMemory !== "boolean") return { status: "invalid", message: "sharedMemory must be a boolean" };
     const checked = validateAccessEntries(rawAccess ?? [], deps.isActive, creatorScope);
     if (!checked.ok) return { status: "invalid", message: checked.message };
     return {
       status: "ok",
       value: {
-        fields: { description: "", instructions: "", ...fields, name: fields.name! },
+        fields: { description: "", instructions: "", ...fields, name: fields.name!, sharedMemory },
         access: checked.entries,
       },
     };

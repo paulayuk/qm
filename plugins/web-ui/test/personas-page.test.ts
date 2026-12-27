@@ -1100,6 +1100,25 @@ test("New bot allows blank instructions, defaults to Only you, and hides Slack w
   assert.deepEqual(post?.body, { name: "Ops Space", description: "", instructions: "" });
 });
 
+test("New project creates a shared-memory space", async () => {
+  const { main } = await mountPage();
+  button(main, "New project").click();
+  await settle();
+  const nameInput = main.querySelector<HTMLInputElement>('input[name="name"]')!;
+  nameInput.value = "Launch";
+  nameInput.dispatchEvent(new window.Event("input"));
+  calls = [];
+  button(main, "Create project").click();
+  await settle();
+  assert.deepEqual(calls.find((c) => c.method === "POST" && c.path === "/api/personas")?.body, {
+    name: "Launch",
+    description: "",
+    instructions: "",
+    icon: { kind: "emoji", value: "📁" },
+    sharedMemory: true,
+  });
+});
+
 test("New bot with Slack lets users add a Team with role and creates a private Slack channel in one request", async () => {
   teams = [{ id: "ops", scopeId: "team:ops", name: "Ops", memberCount: 4 }];
   const { main } = await mountPage();

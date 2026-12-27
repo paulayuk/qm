@@ -11,6 +11,7 @@ export interface PersonaView {
   description: string;
   instructions: string;
   icon?: ProjectIcon;
+  sharedMemory?: true;
   createdBy: string;
   createdAt: number | string;
   updatedAt: number | string;

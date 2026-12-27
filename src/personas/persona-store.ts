@@ -16,6 +16,7 @@ export interface Persona {
   description: string;
   instructions: string;
   icon?: Icon;
+  sharedMemory?: true;
   version: number;
   createdBy: string;
   createdAt: number;
@@ -73,7 +74,7 @@ export interface PersonaFields {
 export interface PersonaStore {
   claimTenants?(): Promise<ClaimedRow[]>;
   create(
-    input: PersonaFields & { name: string },
+    input: PersonaFields & { name: string; sharedMemory?: boolean },
     access: ReadonlyArray<PersonaAccessEntry>,
     by: string,
   ): Promise<Persona>;
@@ -131,6 +132,7 @@ function toPersona(r: Rows[number]): Persona {
     description: r.description as string,
     instructions: r.instructions as string,
     ...(r.icon ? { icon: r.icon as Icon } : {}),
+    ...(r.shared_memory ? { sharedMemory: true } : {}),
     version: Number(r.version),
     createdBy: r.created_by_alias as string,
     createdAt: ms(r.created_at),
@@ -228,9 +230,17 @@ export function createPostgresPersonaStore(connectionString: string, opts: { id?
         withPgTransaction(await pool(), async (db) => {
           const user = await ensureUserIn(db, foldPrincipalId(by));
           await db.query(
-            `INSERT INTO personas (id, name, description, instructions, icon, created_by)
-             VALUES ($1, btrim($2), $3, $4, $5, $6)`,
-            [id, input.name, input.description ?? "", input.instructions ?? "", input.icon ?? null, user],
+            `INSERT INTO personas (id, name, description, instructions, icon, created_by, shared_memory)
+             VALUES ($1, btrim($2), $3, $4, $5, $6, $7)`,
+            [
+              id,
+              input.name,
+              input.description ?? "",
+              input.instructions ?? "",
+              input.icon ?? null,
+              user,
+              input.sharedMemory === true,
+            ],
           );
           await upsertAccessRows(db, id, access, user);
           await db.query(RECORD_VERSION, [id, null, user]);
