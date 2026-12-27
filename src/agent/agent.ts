@@ -1,3 +1,4 @@
+import type { DesktopClaude } from "../surfaces/desktop-calls.ts";
 import type { ModelRoute } from "../model/model-route.ts";
 import type { MessageSource } from "../../plugins/chassis/src/client-surface.ts";
 import type { ModelRequestPurpose } from "../model/provider-endpoints.ts";
@@ -130,6 +131,7 @@ export interface AgentTurnInput extends ModelCallRecorder {
   saveGoal?(goal: GoalRecord): Promise<void>;
   goalInbox?: import("./goal.ts").GoalInbox;
   tools: ToolContext;
+  askClaude?: DesktopClaude;
   mcpTools?: McpToolDescriptor[];
   toolApprovalGate?(tool: string, callKey?: string, grant?: ApprovalGrantOffer): boolean;
   approvalUnavailable?: string;

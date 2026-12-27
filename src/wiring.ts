@@ -1533,7 +1533,8 @@ export function buildApp(
   const autoPilot = {
     store: autoPilotReviews,
     ask: async (system: string, prompt: string, signal?: AbortSignal) => {
-      const route = await modelRoutes.route(modelRoutes.baseModelId());
+      const route = await modelRoutes.background();
+      if (!route) return undefined;
       assertReviewFits(system, prompt, route.model.contextWindow);
       const answer = await oneShot("auto-pilot-review", route.model, route.keys, system, prompt, {
         ...(route.gateway ? { modelGateway: route.gateway } : {}),
@@ -2918,7 +2919,7 @@ export function buildApp(
       model: {
         verdict: (system, prompt) => agent.oneShot?.(system, prompt, "decision") ?? Promise.resolve(undefined),
         draft: async (system, prompt) => {
-          const route = modelRoutes.servable(await modelRoutes.route(modelRoutes.baseModelId()));
+          const route = await modelRoutes.background();
           if (!route) return undefined;
           return oneShot("pi-inbox-draft", route.model, route.keys, system, prompt, {
             modelGateway: route.gateway,

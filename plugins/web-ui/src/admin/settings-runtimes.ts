@@ -1,6 +1,6 @@
 import { html, nothing } from "lit";
 import { createModelPicker, type ModelCatalog } from "../model-picker.ts";
-import { runtimeModelOptions, type EffortLevel, type ModelOption } from "../model-options.ts";
+import { answersOnThisComputer, runtimeModelOptions, type EffortLevel, type ModelOption } from "../model-options.ts";
 import { fieldSelect } from "../ui.ts";
 import { loadoutActions, type LoadoutEntry } from "../composer-loadout.ts";
 import { BUDGET, COMPACTION, RECALL, states, type SettingsState } from "./settings.ts";
@@ -49,7 +49,7 @@ const current = (s: SettingsState): LoadoutEntry => ({
 function picker(s: SettingsState, inheritLabel?: string) {
   const state = { openMenu: null as string | null, menuQuery: "", effortLevel: "auto" as EffortLevel };
   const catalog: ModelCatalog = {
-    options: () => optionsFor(s.context),
+    options: () => optionsFor(s.context).filter((option) => s.key === "runtime" || !answersOnThisComputer(option)),
     supportsFast: (modelId) => (s.context.fastModeModelIds ?? []).includes(modelId),
     overridden: () => !s.draft.inherit,
   };

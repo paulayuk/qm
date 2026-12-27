@@ -2,9 +2,11 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import {
   isModelProvider,
   MODEL_PROVIDER_NAMES,
+  MODEL_PROVIDERS,
   modelGatewayRequest,
   type ModelGatewayTransportConfig,
 } from "./provider-endpoints.ts";
+import { CLAUDE_CODE_MODEL_ID, CLAUDE_CODE_PROVIDER } from "./claude-code.ts";
 import { isClaudeSubscriptionToken } from "./claude-subscription.ts";
 import { customProviderName } from "./custom-providers.ts";
 import { isGatewayModelId } from "./gateway-models.ts";
@@ -42,6 +44,7 @@ export function modelBilling(viaGateway: boolean, personal: boolean): ModelBilli
 }
 
 export function accountSource(owner: "Company" | "Personal", provider: string, subscription: boolean): string {
+  if (provider === CLAUDE_CODE_PROVIDER) return "Personal Claude plan";
   if (provider === CODEX_SUBSCRIPTION_PROVIDER) return `${owner} ChatGPT subscription`;
   const custom = customProviderName(provider);
   if (custom) return custom;
@@ -110,6 +113,10 @@ export interface ModelRoutes {
   companyGateway(): Promise<ModelGatewayTransportConfig | undefined>;
   servable(route: ModelRoute): ModelRoute | undefined;
   session(session: { runtime?: { modelId?: string }; providerKeys?: ProviderKeys }): Promise<ModelRoute>;
+  background(session?: {
+    runtime?: { modelId?: string };
+    providerKeys?: ProviderKeys;
+  }): Promise<ModelRoute | undefined>;
   utility(modelId?: string, personalKeys?: ProviderKeys): Promise<ModelRoute | undefined>;
   fallback(
     fromModelIds: ReadonlySet<string>,
@@ -145,7 +152,7 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
   ) => {
     const direct = (candidate: string | undefined | false): candidate is string =>
       !!candidate && !isGatewayModelId(candidate) && !!keys[String(resolveModel(companyServedId(candidate))?.provider)];
-    if (!own?.size || direct(id)) return id;
+    if (!own?.size || direct(id) || (id === CLAUDE_CODE_MODEL_ID && !utilityCall)) return id;
     const providers = [...own].filter(isModelProvider);
     const candidates = utilityCall
       ? [auxiliaryModelFor(baseModelId()), ...providers.map(auxiliaryModelForProvider)]
@@ -166,7 +173,10 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
       ? personalModelId(requestedId, personalKeys)
       : directModelId(requestedId, keys, own, utilityCall);
     const model = getRequiredModel(personalKeys ? modelId : companyServedId(modelId), !personalKeys);
-    const billing = modelBilling(!!modelGatewayRequest(gateway, model), !!personalKeys);
+    const billing = modelBilling(
+      !!modelGatewayRequest(gateway, model),
+      !!personalKeys || model.provider === CLAUDE_CODE_PROVIDER,
+    );
     return {
       modelId,
       model,
@@ -189,10 +199,17 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
     }
     return undefined;
   };
+  const companyUtility = async (modelId?: string) => {
+    const wanted = utilityModelId(modelId);
+    const access = await companyAccess();
+    for (const id of wanted === CLAUDE_CODE_MODEL_ID ? MODEL_PROVIDERS.map(auxiliaryModelForProvider) : [wanted]) {
+      const company = id && servable(routeWith(id, access, undefined, true));
+      if (company) return company;
+    }
+    return undefined;
+  };
   const utility = async (modelId?: string, personalKeys?: ProviderKeys) =>
-    personalKeys
-      ? personalUtility(modelId, personalKeys)
-      : servable(await route(utilityModelId(modelId), undefined, true));
+    personalKeys ? personalUtility(modelId, personalKeys) : companyUtility(modelId);
   return {
     ...(opts.modelGateway ? { gateway: opts.modelGateway } : {}),
     baseModelId,
@@ -211,6 +228,12 @@ export function createModelRoutes(opts: ModelRouteOptions = {}): ModelRoutes {
     companyGateway,
     servable,
     session: (session) => route(session.runtime?.modelId ?? baseModelId(), session.providerKeys),
+    async background(session = {}) {
+      const modelId = session.runtime?.modelId ?? baseModelId();
+      return modelId === CLAUDE_CODE_MODEL_ID
+        ? utility(modelId, session.providerKeys)
+        : servable(await route(modelId, session.providerKeys));
+    },
     utility,
     async fallback(fromModelIds, providerKeys, failureCode) {
       const runtime = opts.resolveFallbackRuntime?.();

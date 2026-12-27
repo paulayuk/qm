@@ -88,7 +88,7 @@ export function waitForClientResult(
   signals: RunSignalStore,
   runId: string,
   callId: string,
-  opts: { timeoutMs: number; signal?: AbortSignal },
+  opts: { timeoutMs: number; signal?: AbortSignal; onPartial?: (text: string) => void },
 ): Promise<ClientToolResult | "timeout" | "cancelled"> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -118,9 +118,16 @@ export function waitForClientResult(
       try {
         do {
           recheck = false;
-          const match = (await signals.pending(runId)).find(
-            ({ signal }) => signal.kind === "client_result" && signal.callId === callId && signal.result,
+          const answers = (await signals.pending(runId)).filter(
+            ({ signal }) => signal.kind === "client_result" && signal.callId === callId,
           );
+          const match = answers.find(({ signal }) => signal.result);
+          for (const { id, signal } of answers) {
+            if (settled || signal.result || !opts.onPartial) continue;
+            await signals.acknowledge(runId, id);
+            timer.refresh();
+            opts.onPartial(signal.text ?? "");
+          }
           if (match && claim()) {
             await signals.acknowledge(runId, match.id).catch(swallowAs("client result acknowledge", undefined));
             resolve(match.signal.result!);

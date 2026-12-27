@@ -17,18 +17,20 @@ test("the window that wins the claim runs the call once under the run's key and 
   const { posts, post } = recorder(() => claim);
   const calls: unknown[][] = [];
   await answerDesktopCall("call-1", post, {
-    call: async (...args) => {
-      calls.push(args);
+    call: async (args, clientId, deadline, onText) => {
+      calls.push([args, clientId, deadline]);
+      onText("Calc");
       return { content: "Calculator" };
     },
   });
   assert.deepEqual(calls, [[claim.args, claim.runId, claim.deadline]]);
   assert.deepEqual(
     posts.map((p) => p.path),
-    ["/api/desktop/calls/call-1/claim", "/api/desktop/calls/call-1/result"],
+    ["claim", "partial", "result"].map((step) => `/api/desktop/calls/call-1/${step}`),
   );
-  assert.equal(posts[0]!.body.desktopClientId, posts[1]!.body.desktopClientId);
-  assert.deepEqual(posts[1]!.body.result, { content: "Calculator" });
+  assert.equal(posts[0]!.body.desktopClientId, posts[2]!.body.desktopClientId);
+  assert.equal(posts[1]!.body.text, "Calc");
+  assert.deepEqual(posts[2]!.body.result, { content: "Calculator" });
 });
 
 test("a window that loses the claim does nothing, and a failing desk reports the error as the result", async () => {

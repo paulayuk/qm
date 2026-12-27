@@ -1,3 +1,7 @@
+import { samePerson } from "../directory/person.ts";
+import { claudeCodeProvider } from "./claude-code-provider.ts";
+import { CLAUDE_CODE_PROVIDER } from "../model/claude-code.ts";
+import type { DesktopClaude } from "../surfaces/desktop-calls.ts";
 import {
   applyFastSpeed,
   buildModelRuntime,
@@ -310,7 +314,6 @@ async function recordOneShotCall(
 export function createAgent(opts?: AgentOptions): Agent {
   const routes = opts?.routes ?? createModelRoutes();
   const baseModelId = routes.baseModelId;
-  const servable = routes.servable;
   const sessionRoute = routes.session;
   const utilityRoute = (modelId?: string) => routes.utility(modelId, currentModelRequestContext().personalKeys);
   const fallbackRoute = routes.fallback;
@@ -351,10 +354,17 @@ export function createAgent(opts?: AgentOptions): Agent {
     ref: TurnSession["ref"],
     tools: ToolDefinition[],
     loadImage: ReplayImageLoader | undefined,
+    askClaude: DesktopClaude | undefined,
   ): Promise<{ entry: TurnSession }> {
     const reconstructed = await restoreReplayImages(reconstructMessagesFromHistory(history), loadImage);
 
     const modelRuntime = await buildModelRuntime(route.keys, route.gateway, "turn", "long");
+    const noteModelRequest = () => {
+      ref.modelCalls = (ref.modelCalls ?? 0) + 1;
+      ref.onModelRequest?.();
+    };
+    if (model.provider === CLAUDE_CODE_PROVIDER)
+      modelRuntime.registerProvider(CLAUDE_CODE_PROVIDER, claudeCodeProvider(askClaude, noteModelRequest));
     const { resourceLoader, settingsManager, cwd, agentDir, ephemeralCwd } = await createIsolatedResources(
       tempDirPrefix,
       systemPrompt,
@@ -387,8 +397,7 @@ export function createAgent(opts?: AgentOptions): Agent {
 
     const applyDocumentInputs = createTurnDocumentInputs();
     session.agent.onPayload = async (payload, model) => {
-      ref.modelCalls = (ref.modelCalls ?? 0) + 1;
-      ref.onModelRequest?.();
+      noteModelRequest();
       ref.stepPhase?.end();
       ref.stepPhase = undefined;
       ref.firstTokenPhase?.end();
@@ -469,6 +478,7 @@ export function createAgent(opts?: AgentOptions): Agent {
         ref,
         tools,
         turn.loadImage,
+        turn.askClaude,
       );
       try {
         const turnWallClockMs = turn.turnWallClockMs ?? defaultTurnWallClockMs;
@@ -649,6 +659,12 @@ export function createAgent(opts?: AgentOptions): Agent {
                     }
                     if (ts && steeredSeen.has(ts)) return;
                     if (!runActive(entry.agentSession) || toolAbort.signal.aborted) return false;
+                    if (
+                      route.model.provider === CLAUDE_CODE_PROVIDER &&
+                      request &&
+                      !samePerson(request.actor.externalId, turn.runtimeActorId)
+                    )
+                      return false;
                     const prepared = await turn.prepareSteer?.(text, request);
                     const prompt = prepared?.text ?? text;
                     if (!runActive(entry.agentSession) || toolAbort.signal.aborted) return false;
@@ -1072,7 +1088,7 @@ export function createAgent(opts?: AgentOptions): Agent {
     },
 
     async shouldRespond(detect: DetectInput): Promise<DetectResult> {
-      const route = servable(await sessionRoute(detect));
+      const route = await routes.background(detect);
       if (!route) return { respond: true };
       const detectSystemPrompt = buildDetectionPrompt(detect.reactionGuidance);
       const prompt = renderDetectPrompt(detect);
@@ -1105,7 +1121,7 @@ export function createAgent(opts?: AgentOptions): Agent {
           return runtime.streamSimple(summaryModel, context, options);
         });
       };
-      const primary = servable(await sessionRoute(input));
+      const primary = await routes.background(input);
       if (!primary)
         throw new Error(`no configured credential can serve ${input.runtime?.modelId ?? baseModelId()} for a summary`);
       try {

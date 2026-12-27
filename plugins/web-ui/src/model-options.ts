@@ -1,4 +1,5 @@
 import { getRuntimeConfig, type RuntimeConfig } from "./runtime-config-cache.ts";
+import { claudeOnThisComputer } from "./desktop-computer.ts";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getBaseModel, type ModelMetadata } from "./pi-models.ts";
 
@@ -121,6 +122,9 @@ interface RuntimeOptions {
 const FALLBACK: RuntimeOptions = { options: [], defaultValue: null };
 const derived = new WeakMap<RuntimeConfig, RuntimeOptions>();
 
+export const answersOnThisComputer = (option: ModelOption): boolean => String(option.model.provider) === "claude-code";
+export const offeredHere = (option: ModelOption): boolean => !answersOnThisComputer(option) || claudeOnThisComputer();
+
 function runtimeFor(scopeKey?: string | null): RuntimeOptions {
   const config = getRuntimeConfig(scopeKey);
   if (!config) return FALLBACK;
@@ -136,7 +140,11 @@ function runtimeFor(scopeKey?: string | null): RuntimeOptions {
 }
 
 export function getModelOptions(scopeKey?: string | null): ModelOption[] {
-  return runtimeFor(scopeKey).options;
+  return runtimeFor(scopeKey).options.filter(offeredHere);
+}
+
+export function modelOptionFor(value: ModelOptionValue, scopeKey?: string | null): ModelOption | undefined {
+  return runtimeFor(scopeKey).options.find((option) => option.value === value);
 }
 
 export function defaultModelValue(scopeKey?: string | null): ModelOptionValue {
@@ -144,8 +152,7 @@ export function defaultModelValue(scopeKey?: string | null): ModelOptionValue {
 }
 
 export function transcriptModel(scopeKey?: string | null): Model<Api> | undefined {
-  const { options, defaultValue } = runtimeFor(scopeKey);
-  return options.find((o) => o.value === defaultValue)?.model;
+  return modelOptionFor(defaultModelValue(scopeKey), scopeKey)?.model;
 }
 
 export { EFFORT_LEVELS, defaultEffortForModel, effortLabel, type EffortLevel } from "./runtime-capabilities.ts";

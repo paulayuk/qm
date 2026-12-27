@@ -73,6 +73,7 @@ function providerErrorCode(
     isInvalidRequestAccountError(status, type, bodyMessage)
   )
     return "account";
+  if (type === "own_computer") return "own_computer";
   if (type === "model_unavailable") return "model_unavailable";
   if (type === "request_too_large" || status === 413) return "context_too_long";
   if (type === "invalid_request_error" && status === 400 && nearWindow(usage)) return "context_too_long";

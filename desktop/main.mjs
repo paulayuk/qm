@@ -19,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { callComputer, registerComputerRuntime, stopComputer } from "./runtime.mjs";
 import { liveWindow } from "./live-window.mjs";
 import { registerClaude, showClaude } from "./claude.mjs";
+import { registerWorkspaceClaude } from "./workspace-claude.mjs";
 import { installationProver } from "./installation.mjs";
 import {
   registerComputerPermissions,
@@ -576,6 +577,7 @@ async function start() {
     if (typeof clientId !== "string" || clientId.length !== 36) throw new Error("Invalid desktop client");
     return `${event.sender.id}:${clientId}`;
   };
+  registerWorkspaceClaude(assertWorkspace, deskOwner);
   registerComputerRuntime(handleComputerReply);
   ipcMain.handle("qm:computer-stop", (event, clientId) => {
     assertWorkspace(event);

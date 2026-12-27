@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_MODEL, CLAUDE_CODE_MODEL_ID } from "./claude-code.ts";
 import {
   resolveGatewayEmbeddingModel,
   gatewayEmbeddingModelIds,
@@ -267,6 +268,7 @@ export function modelRequestOverrides(id: string): ModelEntry["request"] {
 }
 
 export function resolveBuiltinModel(id: string): PiModel | undefined {
+  if (id === CLAUDE_CODE_MODEL_ID) return CLAUDE_CODE_MODEL;
   if (id.startsWith(CODEX_SUBSCRIPTION_PREFIX)) {
     const providerId = codexProviderModelId(id);
     if (modelRequestOverrides(providerId)) return undefined;
@@ -495,7 +497,7 @@ export function safeModelMetadata(id: string) {
   if (!model) return undefined;
   const entry = REGISTRY_BY_ID.get(id);
   const name = modelDisplayName(id) === id ? model.name : modelDisplayName(id);
-  const label = entry ? name.replace(/^Claude /, "") : name;
+  const label = entry && model.provider === "anthropic" ? name.replace(/^Claude /, "") : name;
   const buttonLabel = entry?.buttonLabel ?? label;
   return {
     id,

@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_MODEL_ID } from "../../model/claude-code.ts";
 import { atLeast } from "../../personas/persona-schema.ts";
 import { hasGenericChatReply } from "../../surfaces/generic-chat/messages.ts";
 import { isSideChatAnchor } from "../../sessions/side-chat.ts";
@@ -1504,6 +1505,7 @@ async function getSurfaceConfig(ctx: ApiCtx): Promise<void> {
     baseModel: resolvedBase,
     ...(providerStatus && {
       modelProviderConfigured: Boolean(
+        resolvedBase === CLAUDE_CODE_MODEL_ID ||
         providerStatus.anthropic ||
         providerStatus.openai ||
         providerStatus.openrouter ||

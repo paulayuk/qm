@@ -22,7 +22,7 @@ import { scopeTeamsToTurn } from "../teams/teams.ts";
 import { externalSlackRequestAllowed, currentExternalSlackRun } from "../resolution/external-slack.ts";
 import { appEditSlug } from "../../plugins/chassis/src/app-edit.ts";
 import { desktopComputerTool } from "../../plugins/chassis/src/desktop-computer.ts";
-import { DESKTOP_PERSON_ONLY_TEXT, desktopCallFor } from "../surfaces/desktop-calls.ts";
+import { DESKTOP_PERSON_ONLY_TEXT, desktopCallFor, desktopClaudeFor } from "../surfaces/desktop-calls.ts";
 import {
   startDispatchTrace,
   setRunAttribute,
@@ -2082,26 +2082,26 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
           (await turnSessionSyscalls?.liveSubagents?.().catch(swallowAs("live note", ""))) ?? "";
         const personAuthority = carriesPersonAuthority(runtimeClaims);
         const turnMcpTools = connectorTurn ? context.mcpTools(personAuthority, mcpToolsReady) : undefined;
+        const desktopRelay = {
+          bus: deps.sessionStateBus,
+          uiState: deps.uiState,
+          signals: deps.signals,
+          publicWebUrl: deps.publicWebUrl,
+        };
+        const desktopTurn = {
+          actorId: actor.id,
+          threadRef: conversation.threadRef,
+          sessionId: session.id,
+          runId: input.runId,
+          clientId: desktopClientForTurn(input),
+          ...(input.typedOn ? { typedOn: input.typedOn } : {}),
+        };
+        const askClaude = mayDriveDesktop(input) ? desktopClaudeFor(desktopRelay, desktopTurn) : undefined;
         const baseTools = createToolContext({
           tenant,
           ...(reviewGate ? { autoPilot: deps.autoPilot } : {}),
           desktopCall: mayDriveDesktop(input)
-            ? desktopCallFor(
-                {
-                  bus: deps.sessionStateBus,
-                  uiState: deps.uiState,
-                  signals: deps.signals,
-                  publicWebUrl: deps.publicWebUrl,
-                },
-                {
-                  actorId: actor.id,
-                  threadRef: conversation.threadRef,
-                  sessionId: session.id,
-                  runId: input.runId,
-                  clientId: desktopClientForTurn(input),
-                  ...(input.typedOn ? { typedOn: input.typedOn } : {}),
-                },
-              )
+            ? desktopCallFor(desktopRelay, desktopTurn)
             : async () => ({ content: DESKTOP_PERSON_ONLY_TEXT, isError: true }),
           sandbox: deps.sandbox,
           sandboxResources: turnSandboxResources,
@@ -3001,6 +3001,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
               ? { runtimePinned: true }
               : {}),
             runtimeActorId: actor.id,
+            ...(askClaude ? { askClaude } : {}),
             ...(turnDecisions ? { turnStart: turnDecisions } : {}),
             onRuntime: (reported: TurnRuntime) => {
               const runtime: TurnRuntime = agentSwitch ? { ...reported, change: { agent: agentSwitch } } : reported;

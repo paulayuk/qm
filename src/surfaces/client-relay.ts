@@ -29,6 +29,7 @@ export async function relayToClient(
     ui: UiSignal & { callId: string };
     timeoutMs: number;
     signal?: AbortSignal;
+    onPartial?: (text: string) => void;
   },
 ) {
   await deps.uiState.put(req.pendingId, { value: req.pending, updatedAt: Date.now() });
@@ -37,6 +38,7 @@ export async function relayToClient(
   const outcome = await waitForClientResult(deps.signals, req.pending.runId, req.ui.callId, {
     timeoutMs: req.timeoutMs,
     ...(req.signal ? { signal: req.signal } : {}),
+    ...(req.onPartial ? { onPartial: req.onPartial } : {}),
   }).catch(async (error: unknown) => {
     await taken();
     throw error;

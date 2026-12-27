@@ -1,0 +1,86 @@
+import {
+  contentText,
+  createAssistantMessageEventStream,
+  type Api,
+  type AssistantMessage,
+  type Message,
+  type Model,
+  type TextContent,
+} from "@earendil-works/pi-ai";
+import { CLAUDE_CODE_MODEL } from "../model/claude-code.ts";
+import { KEYLESS_ENDPOINT } from "../model/custom-providers.ts";
+import { zeroUsage } from "../model/model-runtime.ts";
+import type { ProviderErrorInfo } from "../model/provider-capture.ts";
+import type { DesktopClaude } from "../surfaces/desktop-calls.ts";
+import { errMessage } from "../util/errors.ts";
+
+const SYSTEM_PROMPT =
+  "You are Claude, answering in a QM chat. Everyone in the chat can read your answer. You run on the computer of the person who sent the latest message. You have no tools here: you can't open files, run commands, browse the web, or look anything up in QM's memory. Say so if you are asked to. Attached files and images don't reach you. You get the chat as one JSON object per message, oldest first; the ones with the role assistant are earlier answers. Answer the newest messages in plain text or Markdown, never as JSON.";
+
+const NO_DESKTOP_TEXT =
+  "Claude on this computer answers only messages you send yourself from the QM desktop app. Open this chat there, or choose another model.";
+
+function spokenMessages(messages: readonly Message[]): string[] {
+  return messages
+    .filter((message) => message.role !== "toolResult")
+    .map((message) => ({ role: message.role, text: contentText(message.content) }))
+    .filter((message) => message.text.trim())
+    .map((message) => JSON.stringify(message));
+}
+
+export function claudeCodeProvider(ask: DesktopClaude | undefined, onRequest: () => void) {
+  const streamSimple = (
+    model: Model<Api>,
+    context: { messages: Message[] },
+    options?: { signal?: AbortSignal | undefined },
+  ) => {
+    const stream = createAssistantMessageEventStream();
+    const block: TextContent = { type: "text", text: "" };
+    const message: AssistantMessage & { providerError?: ProviderErrorInfo } = {
+      role: "assistant",
+      content: [block],
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      usage: zeroUsage(),
+      stopReason: "stop",
+      timestamp: Date.now(),
+    };
+    const add = (delta: string) => {
+      if (!delta) return;
+      block.text += delta;
+      stream.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
+    };
+    const answer = async () => {
+      if (!ask) throw new Error(NO_DESKTOP_TEXT);
+      onRequest();
+      stream.push({ type: "start", partial: message });
+      stream.push({ type: "text_start", contentIndex: 0, partial: message });
+      const text = await ask(
+        { system: SYSTEM_PROMPT, messages: spokenMessages(context.messages) },
+        add,
+        options?.signal,
+      );
+      if (text.startsWith(block.text)) add(text.slice(block.text.length));
+      block.text = text;
+      stream.push({ type: "text_end", contentIndex: 0, content: text, partial: message });
+      stream.push({ type: "done", reason: "stop", message });
+    };
+    answer().catch((error: unknown) => {
+      const reason = options?.signal?.aborted ? "aborted" : "error";
+      Object.assign(message, {
+        stopReason: reason,
+        errorMessage: errMessage(error),
+        ...(reason === "error" ? { providerError: { type: "own_computer" } } : {}),
+      });
+      stream.push({ type: "error", reason, error: message });
+    });
+    return stream;
+  };
+  return {
+    api: CLAUDE_CODE_MODEL.api,
+    apiKey: KEYLESS_ENDPOINT,
+    models: [CLAUDE_CODE_MODEL],
+    streamSimple,
+  };
+}

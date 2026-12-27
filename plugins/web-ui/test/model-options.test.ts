@@ -1,7 +1,13 @@
 import { applyRuntimeOptions } from "./runtime-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultModelValue, getModelOptions, runtimeModelOptions, transcriptModel } from "../src/model-options.ts";
+import {
+  defaultModelValue,
+  getModelOptions,
+  modelOptionFor,
+  runtimeModelOptions,
+  transcriptModel,
+} from "../src/model-options.ts";
 import { metadata } from "./model-metadata.ts";
 
 const catalog = { future: metadata("future", "Future API Model"), custom: metadata("custom", "Custom", "gateway") };
@@ -18,6 +24,13 @@ test("server metadata controls picker labels, geometry, price, order and effecti
   assert.equal(model.model.contextWindow, 98765);
   assert.deepEqual(model.model.cost, catalog.future.cost);
   assert.equal(model.model.baseUrl, "");
+});
+
+test("a browser names the model that answers on a computer but doesn't offer it", async () => {
+  const computer = { "claude-code": metadata("claude-code", "Claude on this computer", "claude-code") };
+  await applyRuntimeOptions("scope:computer", ["claude-code"], { modelId: "claude-code" }, computer);
+  assert.deepEqual(getModelOptions("scope:computer"), []);
+  assert.equal(modelOptionFor("claude-code", "scope:computer")?.label, "Claude on this computer");
 });
 
 test("empty, unknown and missing-metadata lists stay empty", async () => {

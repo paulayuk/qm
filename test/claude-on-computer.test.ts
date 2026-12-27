@@ -1,0 +1,108 @@
+import "./support/auto-fake-sprites.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import { createServer } from "../src/api/server.ts";
+import { userFacingFailureText } from "../plugins/chassis/src/failure-copy.ts";
+import { buildApp } from "../src/wiring.ts";
+import { stopAtEnd } from "./support/build-app.ts";
+import { browserSessionCookie, browserSessionDeps } from "./support/browser-session.ts";
+import { testConfig } from "./support/test-config.ts";
+
+const built = stopAtEnd(
+  buildApp(testConfig({ signingSecret: "claude-on-computer-signing-secret-01234", modelId: "claude-code" })),
+);
+built.runtime.start();
+const server = createServer(built.app, { ...built, ...browserSessionDeps });
+await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+const announced: string[] = [];
+const stops: string[] = [];
+built.sessionStateBus.subscribe(({ ui }) => {
+  if (ui?.kind === "desktop" && ui.claude) (ui.stop ? stops : announced).push(ui.callId);
+});
+async function next<T>(read: () => T | undefined): Promise<T> {
+  for (let i = 0; i < 500; i++) {
+    const value = read();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail("nothing arrived");
+}
+const post = async (path: string, body: unknown, user = "alice") => {
+  const response = await fetch(`${base}/api/${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: browserSessionDeps.portalUrl,
+      cookie: browserSessionCookie(user),
+    },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: (await response.json()) as Record<string, any> };
+};
+const desktopClientId = randomUUID();
+const threadRef = `web:alice:${randomUUID()}`;
+const send = (text: string, from: object = { desktopClientId }) => post("turn", { text, threadRef, ...from });
+
+test("a chat message is answered by the sender's own computer, streamed, saved, and stopped on request", async () => {
+  const first = await send("What is QM?");
+  const call = await next(() => announced.shift());
+  assert.equal((await post(`desktop/calls/${call}/claim`, { desktopClientId }, "bob")).status, 404);
+  const claim = await post(`desktop/calls/${call}/claim`, { desktopClientId });
+  assert.match(claim.body.args.messages.at(-1), /What is QM\?/);
+  assert.equal((await post(`desktop/calls/${call}/partial`, { desktopClientId, text: "forged" }, "bob")).status, 404);
+  await post(`desktop/calls/${call}/partial`, { desktopClientId, text: "A shared " });
+  await next(() => built.turnStream!.snapshot(first.body.runId) === "A shared " || undefined);
+  await post(`desktop/calls/${call}/result`, { desktopClientId, result: { content: "A shared workspace." } });
+
+  await built.runs.waitFor(first.body.runId, 10_000);
+  const second = await send("Say more");
+  const followUp = await next(() => announced.shift());
+  const { args } = (await post(`desktop/calls/${followUp}/claim`, { desktopClientId })).body;
+  assert.deepEqual(args.messages.slice(0, 1), claim.body.args.messages);
+  assert.match(args.messages.join(), /A shared workspace\..*Say more/s);
+  await post(`runs/${second.body.runId}/signal`, { kind: "abort" });
+  assert.equal(await next(() => stops.shift()), followUp);
+});
+
+test("a failure on the computer is shown once, and a browser is told to use the desktop app", async () => {
+  const failed = await send("Hello");
+  const call = await next(() => announced.shift());
+  await post(`desktop/calls/${call}/claim`, { desktopClientId });
+  await post(`desktop/calls/${call}/result`, {
+    desktopClientId,
+    result: { content: "Claude Code isn't installed on this computer.", isError: true },
+  });
+  const { result } = await built.runs.waitFor(failed.body.runId, 10_000);
+  assert.equal(userFacingFailureText(result!), "Claude Code isn't installed on this computer.");
+  assert.equal(announced.length, 0);
+
+  const browser = await send("Hello", {});
+  assert.match(JSON.stringify(await built.runs.waitFor(browser.body.runId, 10_000)), /QM desktop app/);
+});
+
+test("a colleague's message sent mid-answer never runs on the first person's Claude", async () => {
+  const mine = await send("Summarize the plan");
+  const call = await next(() => announced.shift());
+  await post(`desktop/calls/${call}/claim`, { desktopClientId });
+  await built.signals.send(mine.body.runId, {
+    kind: "steer",
+    text: "And mine",
+    ts: "1",
+    request: {
+      surface: "web",
+      actor: { externalId: "bob" },
+      conversation: { kind: "dm", threadRef },
+      text: "And mine",
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await post(`desktop/calls/${call}/result`, { desktopClientId, result: { content: "Done." } });
+  const { result } = await built.runs.waitFor(mine.body.runId, 10_000);
+  assert.equal(result!.reply, "Done.");
+  assert.equal(announced.length, 0);
+});

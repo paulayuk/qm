@@ -333,7 +333,11 @@ async function assembleAndPrepare(spec: BootSpec, tunnel: { pid: number | null }
     log,
   });
   for (const w of assembled.warnings) phase("env", "warn", w);
-  phase("env", "ok", `live turns (anthropic key from ${assembled.anthropicKeySource})`);
+  phase(
+    "env",
+    "ok",
+    `live turns (${assembled.anthropicKeySource ? `anthropic key from ${assembled.anthropicKeySource}` : `model ${assembled.env.PI_MODEL ?? assembled.env.MODEL_PROVIDER}`})`,
+  );
 
   phase("deps", "start");
   await ensureDeps(worktree, { web: spec.web, webUiBasePath: spec.callerEnv.DEV_INSTANCE_WEB_UI_BASE || "/" }, log);

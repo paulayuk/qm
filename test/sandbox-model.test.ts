@@ -358,6 +358,7 @@ test("sandbox code reaches a company's own provider through core's chat completi
   const listed = (await (
     await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer ${token}` } })
   ).json()) as { data: Array<{ id: string; owned_by: string; endpoints?: string[] }> };
+  assert.ok(!listed.data.some((m) => m.id === "claude-code"));
   assert.deepEqual(
     listed.data.find((m) => m.id === "custom/acme/gpt-6-astra"),
     { id: "custom/acme/gpt-6-astra", object: "model", owned_by: "organization", endpoints: ["/v1/chat/completions"] },

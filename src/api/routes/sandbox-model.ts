@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_MODEL_ID } from "../../model/claude-code.ts";
 import { SANDBOX_MODEL_AUD } from "../../auth/capability-token.ts";
 import {
   gatewayActorId,
@@ -89,7 +90,7 @@ async function listModels(ctx: ApiCtx): Promise<void> {
     gateway?.models ?? {},
   ).map((id) => ({ id, object: "model", owned_by: "gateway" }));
   for (const [id, meta] of Object.entries(modelCatalog))
-    if (!gatewayTarget(gateway, id))
+    if (id !== CLAUDE_CODE_MODEL_ID && !gatewayTarget(gateway, id))
       data.push({
         id,
         object: "model",

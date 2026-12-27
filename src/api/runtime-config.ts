@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_MODEL_ID } from "../model/claude-code.ts";
 import { errMessage, reportFailureAs, swallow } from "../util/errors.ts";
 import { GENERIC_FAILURE_CLAUSE } from "../../plugins/chassis/src/failure-copy.ts";
 import { conversationScope } from "../resolution/resolution-service.ts";
@@ -179,7 +180,7 @@ export async function runtimeConfigBody(
     )
       offered.push(choice.modelId);
   }
-  let models = serviceableModelIds(offered, managedKeys);
+  let models = serviceableModelIds(offered, managedKeys).filter((id) => !purpose || id !== CLAUDE_CODE_MODEL_ID);
   if (authorizeChoice) {
     for (const id of models.slice()) {
       const subscriptionId = codexSubscriptionModelId(id);

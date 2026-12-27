@@ -8,7 +8,7 @@ export type UiSignal =
   | { kind: "canvas" }
   | { kind: "ui-state"; key: string }
   | { kind: "observe"; callId: string; selector?: string; css?: boolean; screenshot?: boolean; preview?: boolean }
-  | { kind: "desktop"; callId: string; stop?: boolean; list?: boolean };
+  | { kind: "desktop"; callId: string; stop?: boolean; list?: boolean; claude?: boolean };
 
 export interface SessionStateEvent {
   tenantId?: string;

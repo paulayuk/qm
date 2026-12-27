@@ -61,6 +61,7 @@ import {
   defaultEffortForModel,
   defaultModelValue,
   getModelOptions,
+  modelOptionFor,
   migrateStoredModelValue,
   type EffortLevel,
   type ModelOption,
@@ -159,10 +160,6 @@ function forgetThreadPick(threadRef: string): void {
 function carryModelPick(fromThreadRef: string | null, toThreadRef: string): void {
   const pick = fromThreadRef ? threadModelPicks.get(fromThreadRef) : undefined;
   if (pick) rememberThreadPick(toThreadRef, pick);
-}
-
-function modelOptionFor(value: ModelOptionValue, scopeKey?: string | null): ModelOption | undefined {
-  return getModelOptions(scopeKey).find((option) => option.value === value);
 }
 
 function persistPreference(key: string, value: string): void {

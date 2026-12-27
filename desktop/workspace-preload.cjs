@@ -9,6 +9,18 @@ contextBridge.exposeInMainWorld("qmDesktop", {
     name: () => ipcRenderer.invoke("qm:computer-name"),
     prove: (route) => ipcRenderer.invoke("qm:computer-prove", route),
   },
+  claude: {
+    ask: async (request, clientId, onText) => {
+      const forward = (_event, owner, text) => owner === clientId && onText(text);
+      ipcRenderer.on("qm:workspace-claude-text", forward);
+      try {
+        return await ipcRenderer.invoke("qm:workspace-claude-ask", request, clientId);
+      } finally {
+        ipcRenderer.off("qm:workspace-claude-text", forward);
+      }
+    },
+    stop: (clientId) => ipcRenderer.invoke("qm:workspace-claude-stop", clientId),
+  },
   meetings: {
     start: () => ipcRenderer.invoke("qm:meeting-start"),
     stop: (discard) => ipcRenderer.invoke("qm:meeting-stop", discard === true),

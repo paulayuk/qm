@@ -12,6 +12,7 @@ import { uiStateId, UI_STATE_MAX_BYTES, type UiStateStore } from "./ui-state.ts"
 
 const RESULT_MARGIN_MS = 10_000;
 const LIST_WAIT_MS = 2_000;
+const CLAUDE_SILENCE_MS = 30_000;
 const UNNAMED_MAC = "Unnamed Mac";
 
 function noDesktop(publicWebUrl?: string): ClientToolResult {
@@ -43,10 +44,17 @@ export type DesktopCall = ((
   installation?: (machine?: string) => Promise<DesktopInstallation | undefined>;
 };
 
+export type DesktopClaude = (
+  request: { system: string; messages: string[] },
+  onText: (text: string) => void,
+  signal?: AbortSignal,
+) => Promise<string>;
+
 interface PendingCall {
   runId: string;
   args: unknown;
-  deadline: number;
+  deadline?: number;
+  claude?: true;
   clientId?: string;
   machine?: string;
   unproven?: string;
@@ -121,6 +129,19 @@ async function recordDesktopInstallation(
     );
 }
 
+function pinFor(
+  { clientId, typedOn }: { clientId?: string; typedOn?: TurnRequest["typedOn"] },
+  named?: string,
+): Pick<PendingCall, "clientId" | "machine" | "unproven"> {
+  const machine = named ?? (typedOn?.desktopApp ? typedOn.installationId : undefined);
+  const unproven = typedOn?.desktopApp && !machine ? typedOn.window : undefined;
+  return {
+    ...(clientId && !named ? { clientId } : {}),
+    ...(machine ? { machine } : {}),
+    ...(unproven ? { unproven } : {}),
+  };
+}
+
 export function desktopCallFor(
   deps: RelayDeps & { publicWebUrl?: string | undefined },
   turn: ClientAddress & {
@@ -130,21 +151,14 @@ export function desktopCallFor(
   },
 ): DesktopCall | undefined {
   const { bus, uiState, signals } = deps;
-  const { runId, clientId, typedOn, ...to } = turn;
-  const installationId = typedOn?.desktopApp ? typedOn.installationId : undefined;
+  const { runId, clientId: _clientId, typedOn, ...to } = turn;
   if (!runId) return undefined;
   const desktopCall: DesktopCall = async (args, timeoutMs, signal) => {
     const { list, machine, ...rest } = (args ?? {}) as { list?: unknown; machine?: unknown; code?: unknown };
     if (list !== true && typeof rest.code !== "string") return { content: DESKTOP_CODE_REQUIRED_TEXT, isError: true };
     const callId = randomUUID();
     const named = typeof machine === "string" && machine ? machine : undefined;
-    const target = named ?? installationId;
-    const unproven = typedOn?.desktopApp === true && !target ? typedOn.window : undefined;
-    const pin = {
-      ...(clientId && !named ? { clientId } : {}),
-      ...(target ? { machine: target } : {}),
-      ...(unproven ? { unproven } : {}),
-    };
+    const pin = pinFor(turn, named);
     const pending: PendingCall =
       list === true
         ? { runId, args: null, deadline: Date.now() + LIST_WAIT_MS, list: true }
@@ -169,21 +183,55 @@ export function desktopCallFor(
     const claimed = last === undefined ? undefined : Boolean(last?.claimedBy);
     if (outcome === "cancelled" && claimed !== false) signalClient(bus, to, { kind: "desktop", callId, stop: true });
     if (outcome === "timeout" && claimed === false)
-      return target || unproven ? { content: NO_MAC_ANSWER_TEXT, isError: true } : noDesktop(deps.publicWebUrl);
+      return pin.machine || pin.unproven
+        ? { content: NO_MAC_ANSWER_TEXT, isError: true }
+        : noDesktop(deps.publicWebUrl);
     return outcome;
   };
   desktopCall.installation = async (machine) => {
     const known = knownMacs(await uiState.get(knownMacsKey(to.actorId)));
     const only = !machine && typedOn?.desktopApp === false && known.length === 1 ? known[0] : undefined;
     if (only) return { ...only, implied: true };
-    const id = machine || installationId;
+    const id = pinFor(turn, machine || undefined).machine;
     return known.find((m) => m.id === id);
   };
   return desktopCall;
 }
 
+export function desktopClaudeFor(
+  deps: RelayDeps,
+  turn: ClientAddress & { runId?: string; clientId?: string; typedOn?: TurnRequest["typedOn"] },
+): DesktopClaude | undefined {
+  const { runId, clientId: _clientId, typedOn, ...to } = turn;
+  if (!runId || !typedOn?.desktopApp) return undefined;
+  return async (request, onText, signal) => {
+    const callId = randomUUID();
+    const pending: PendingCall = { runId, args: request, claude: true, ...pinFor(turn) };
+    const { outcome, last } = await relayToClient(deps, {
+      to,
+      pendingId: idOf(to.actorId, callId),
+      pending: { ...pending },
+      ui: { kind: "desktop", callId, claude: true },
+      timeoutMs: CLAUDE_SILENCE_MS,
+      onPartial: onText,
+      ...(signal ? { signal } : {}),
+    });
+    if (typeof outcome === "object") {
+      if (outcome.isError) throw new Error(outcome.content);
+      return outcome.content;
+    }
+    signalClient(deps.bus, to, { kind: "desktop", callId, claude: true, stop: true });
+    if (outcome === "cancelled") throw new Error("The answer was stopped.");
+    throw new Error(
+      last?.claimedBy
+        ? "QM lost contact with your computer before Claude finished. Check that the QM desktop app is open, then send the message again."
+        : "The QM desktop app on your computer didn't pick up this message. Open this chat there, then send it again.",
+    );
+  };
+}
+
 export async function claimDesktopCall(
-  uiState: UiStateStore,
+  { uiState, signals }: Pick<RelayDeps, "uiState" | "signals">,
   principalId: string,
   callId: string,
   client: { id: string; installation?: string | undefined; name?: string | undefined },
@@ -192,6 +240,7 @@ export async function claimDesktopCall(
   const id = installation ?? clientId;
   let won = false;
   let refused: string | undefined;
+  let args: unknown;
   const row = await uiState.update(idOf(principalId, callId), (current) => {
     won = false;
     refused = undefined;
@@ -206,7 +255,8 @@ export async function claimDesktopCall(
       const machines = (call.machines ?? []).filter((m) => m.id !== id);
       return { ...current, value: { ...call, machines: [...machines, { id, name: name ?? UNNAMED_MAC }] } };
     }
-    return { ...current, value: { ...call, claimedBy: clientId } };
+    args = call.args;
+    return { ...current, value: { ...call, args: null, claimedBy: clientId } };
   });
   const call = pendingOf(row);
   if (refused)
@@ -215,11 +265,24 @@ export async function claimDesktopCall(
     );
   if (call && installation) await recordDesktopInstallation(uiState, principalId, installation, name);
   if (won && call?.list) return { list: true as const };
-  return won && call?.claimedBy === clientId ? { runId: call.runId, args: call.args, deadline: call.deadline } : null;
+  if (won && call?.claude) await signals.send(call.runId, { kind: "client_result", callId, text: "" });
+  return won && call?.claimedBy === clientId ? { runId: call.runId, args, deadline: call.deadline } : null;
+}
+
+export async function continueDesktopCall(
+  deps: Pick<RelayDeps, "uiState" | "signals">,
+  principalId: string,
+  callId: string,
+  clientId: string,
+  text: string,
+): Promise<boolean> {
+  const call = pendingOf(await deps.uiState.get(idOf(principalId, callId)));
+  if (!call?.claude || call.claimedBy !== clientId) return false;
+  return Boolean(await deps.signals.send(call.runId, { kind: "client_result", callId, text }));
 }
 
 export async function answerDesktopCall(
-  deps: { uiState: UiStateStore; signals: RunSignalStore },
+  deps: Pick<RelayDeps, "uiState" | "signals">,
   principalId: string,
   callId: string,
   clientId: string,
